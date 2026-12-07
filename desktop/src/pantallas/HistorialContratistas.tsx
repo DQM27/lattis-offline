@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { avisos } from "../avisos/avisos";
-import { FileSpreadsheet, FileText, Monitor, Sheet, Smartphone } from "lucide-react";
-import type { ColDef, ICellRendererParams } from "ag-grid-community";
+import { FileSpreadsheet, FileText, Sheet } from "lucide-react";
+import type { ColDef } from "ag-grid-community";
 import Tabla from "../componentes/Tabla";
 import { idPorUuid } from "../componentes/Tabla.logica";
 import type { TablaHandle } from "../componentes/Tabla";
@@ -15,13 +15,11 @@ import {
   exportarHistorial,
   exportarHistorialPdf,
   listarHistorial,
-  listarHistorialSitio,
   textoMedioConPlaca,
   textoTipoIngreso,
 } from "../api";
 import { fechaLocalYMD, textoFechaDDMMYYYY, textoHora } from "../tiempo";
 import { columnaFecha, columnaGafete, columnaHora } from "../componentes/columnasComunes";
-import { textoDispositivo, remotosSinDuplicarLocales, filaDesdeRemoto } from "./Historial.logica";
 import type { FilaHistorial, PropsHistorialClase } from "./Historial.logica";
 
 /** colId/field de la grilla → clave de `ColumnaHistorial` en el núcleo
@@ -48,19 +46,6 @@ const CLAVES_COLUMNA: Record<string, string> = {
 /** Historial de contratistas -- una de las clases de `Historial.tsx`, que le
  * pasa el selector de clase (`selector`, va al centro de la barra) y el rango
  * de fechas, compartido por todas las clases. */
-/** Celda "Dispositivo": el ícono, con el nombre al pasar el mouse y para el
- * lector de pantalla (ver `textoDispositivo`). */
-function IconoDispositivo({ value }: ICellRendererParams<FilaHistorial>) {
-  const nombre = textoDispositivo(value ?? null);
-  const Icono = value === "pc" ? Monitor : value === "mobile" ? Smartphone : null;
-  if (!Icono) return nombre;
-  return (
-    <span title={nombre} aria-label={nombre} style={{ display: "inline-flex", verticalAlign: "middle" }}>
-      <Icono size={16} aria-hidden="true" />
-    </span>
-  );
-}
-
 export default function HistorialContratistas({
   selector,
   desde,
@@ -99,18 +84,9 @@ export default function HistorialContratistas({
     async (estaVigente: () => boolean = () => true) => {
       setCargando(true);
       try {
-        const [{ items, truncado }, remotos] = await Promise.all([
-          listarHistorial(desde || undefined, hasta || undefined),
-          listarHistorialSitio(desde || undefined, hasta || undefined),
-        ]);
+        const { items, truncado } = await listarHistorial(desde || undefined, hasta || undefined);
         if (!estaVigente()) return;
-        const locales: FilaHistorial[] = items.map((item) => ({
-          ...item,
-          origen: "local",
-          dispositivo_tipo: "pc",
-        }));
-        const remotosFiltrados = remotosSinDuplicarLocales(locales, remotos);
-        setFilas([...locales, ...remotosFiltrados.map(filaDesdeRemoto)]);
+        setFilas(items);
         setTruncado(truncado);
       } finally {
         if (estaVigente()) setCargando(false);
@@ -228,22 +204,6 @@ export default function HistorialContratistas({
         cellStyle: { textAlign: "left" },
       },
       { field: "empresa_nombre", headerName: "Empresa", flex: 1, minWidth: 130 },
-      {
-        field: "dispositivo_tipo",
-        headerName: "Dispositivo",
-        flex: 1,
-        minWidth: 110,
-        valueFormatter: (p) => textoDispositivo(p.value ?? null),
-        filterValueGetter: (p) => textoDispositivo(p.data?.dispositivo_tipo ?? null),
-        cellRenderer: IconoDispositivo,
-        // Buscador de arriba (quickFilter) limitado a Cédula/Nombre/Empresa
-        // -- las tres cosas que identifican a LA PERSONA que se busca, mismo
-        // criterio que Activos.tsx (hallazgo real del usuario 2026-09-21:
-        // buscar "daniel" traía en cambio quien dio el ingreso). Quien
-        // necesite filtrar por el resto de estas columnas ya tiene el
-        // filtro propio de cada columna (`floatingFilter`), sin tocar.
-        getQuickFilterText: () => "",
-      },
       {
         field: "tipo_ingreso",
         headerName: "Tipo",

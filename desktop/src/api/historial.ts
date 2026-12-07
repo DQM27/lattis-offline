@@ -17,10 +17,7 @@ export type MotivoResultadoIngreso = "PraindProximoVencer" | "DatosReconstruidos
 
 export interface MovimientoIngresoResumen {
   registro_id: number;
-  /** Compartido con `historial_sitio`/`MovimientoHistorialRemoto` -- es lo
-   * que permite reconocer que un movimiento "remoto" es en realidad este
-   * mismo dispositivo visto de vuelta desde la nube (ver `Historial.tsx`,
-   * `recargar`). */
+  /** Identifica el movimiento al exportar lo que la grilla tiene visible. */
   uuid: string;
   contratista_id: number;
   cedula: string;
@@ -71,42 +68,8 @@ export function listarHistorial(
   return invoke("listar_historial", { desde: desde ?? null, hasta: hasta ?? null });
 }
 
-/** Espejo de `comandos::historial::MovimientoHistorialRemoto` -- un
- * movimiento del sitio (abierto o cerrado) generado por CUALQUIER
- * dispositivo, leído de la caché local `historial_sitio`. `tipo_ingreso`/
- * `medio_ingreso` vienen en el formato de Supabase (`PRAIND`,
- * `CAMINANDO`...), no en el `TipoIngreso`/`MedioIngreso` de esta app --
- * convertir con `tipoIngresoDesdeNube`/`medioIngresoDesdeNube`
- * (`api/nube.ts`) antes de mostrar, mismo criterio que ya usa Activos. */
-export interface MovimientoHistorialRemoto {
-  uuid: string;
-  cedula: string | null;
-  contratista_nombre: string;
-  empresa_nombre: string | null;
-  tipo_ingreso: string | null;
-  medio_ingreso: string | null;
-  fecha_hora_ingreso: string;
-  fecha_hora_salida: string | null;
-  gafete_numero: number | null;
-  placa: string | null;
-  usuario_ingreso_nombre: string | null;
-  usuario_salida_nombre: string | null;
-  /** `"pc"`/`"movil"`, o `null` para filas sincronizadas antes de que esto
-   * existiera. */
-  dispositivo_entrada_tipo: string | null;
-}
-
-export function listarHistorialSitio(
-  desde?: string,
-  hasta?: string,
-): Promise<MovimientoHistorialRemoto[]> {
-  return invoke("listar_historial_sitio", { desde: desde ?? null, hasta: hasta ?? null });
-}
-
 /** `uuids`: los `uuid` que la grilla tiene visibles tras su propio filtro
- * por columna -- locales y de otros dispositivos del sitio por igual (el
- * backend busca cada uno en `registro_ingresos` y, si no está, en
- * `historial_sitio`) --, en `null` cuando la carga se truncó
+ * por columna, en `null` cuando la carga se truncó
  * (`CargaCompleta.truncado`) y ya no representa el total real — en ese caso
  * el backend exporta todo el rango `desde`/`hasta` directo de la base en
  * vez de sólo lo que el cliente alcanzó a cargar (ver `Historial.tsx`).

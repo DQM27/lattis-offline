@@ -1,11 +1,11 @@
 import type { ColDef } from "ag-grid-community";
-import { listarGafetesProvisionalesHistorialSitio } from "../api/gafetesProvisionales";
-import type { PrestamoGafeteProvisionalHistorialSitio } from "../api/gafetesProvisionales";
+import { listarGafetesProvisionalesHistorial } from "../api/gafetesProvisionales";
+import type { PrestamoGafeteProvisionalHistorial } from "../api/gafetesProvisionales";
 import { columnaFecha, columnaHora } from "../componentes/columnasComunes";
 import type { PropsHistorialClase } from "./Historial.logica";
-import HistorialSitio from "./HistorialSitio";
+import HistorialSimple from "./HistorialSimple";
 
-const COLUMNAS: ColDef<PrestamoGafeteProvisionalHistorialSitio>[] = [
+const COLUMNAS: ColDef<PrestamoGafeteProvisionalHistorial>[] = [
   {
     field: "encargado_nombre",
     headerName: "Personal KOF",
@@ -48,14 +48,12 @@ const COLUMNAS: ColDef<PrestamoGafeteProvisionalHistorialSitio>[] = [
   },
 ];
 
-/** Historial de gafetes provisionales KOF: lee
- * `prestamos_gafete_provisional_historial_sitio`, una caché que sólo
- * sincroniza la PC. */
+/** Historial de gafetes provisionales KOF. */
 export default function HistorialKof(props: PropsHistorialClase) {
   return (
-    <HistorialSitio<PrestamoGafeteProvisionalHistorialSitio>
+    <HistorialSimple<PrestamoGafeteProvisionalHistorial>
       {...props}
-      listar={listarGafetesProvisionalesHistorialSitio}
+      listar={listarGafetesProvisionalesHistorial}
       columnas={COLUMNAS}
       idGrilla="gafetes-provisionales-historial"
       placeholderBusqueda="Nombre o código de empleado…"

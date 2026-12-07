@@ -133,44 +133,41 @@ pub fn listar_proveedores_activos(
         .map_err(mensaje_ingreso_proveedor)
 }
 
-// ---- Historial (exclusivo de escritorio) ----
+// ---- Historial ----
 
-/// Espejo de `historial_ingresos_proveedor_sitio` -- análogo a
-/// `comandos::citas::MovimientoHistorialVisitaRemoto`, mismo criterio: sin
-/// límite ni filtro de texto, la grilla (AG Grid) filtra del lado del
-/// cliente. Sólo tiene sentido en PC -- el celular nunca sincroniza esta
-/// caché (ver el doc-comment de `MIGRACION_43` en `database::schema`), así
-/// que ahí siempre estaría vacía; este comando no existe del lado móvil.
+/// Un ingreso de proveedor (abierto o cerrado) de este equipo. Sin filtro de
+/// texto: la grilla (AG Grid) filtra del lado del cliente.
 #[derive(serde::Serialize)]
-pub struct HistorialIngresoProveedorRemoto {
+pub struct HistorialIngresoProveedor {
     pub uuid: String,
     pub cedula: String,
     pub nombre: String,
-    pub empresa_nombre: Option<String>,
+    pub empresa_nombre: String,
     pub placa: Option<String>,
-    pub gafete_numero: Option<i64>,
+    pub gafete_numero: i64,
     pub fecha_hora_ingreso: String,
     pub fecha_hora_salida: Option<String>,
-    pub usuario_ingreso_nombre: Option<String>,
+    pub usuario_ingreso_nombre: String,
     pub usuario_salida_nombre: Option<String>,
 }
 
 #[tauri::command(async)]
-pub fn listar_historial_ingresos_proveedor_sitio(
+pub fn listar_historial_ingresos_proveedor(
     desde: Option<NaiveDate>,
     hasta: Option<NaiveDate>,
     state: tauri::State<GuiState>,
-) -> Result<Vec<HistorialIngresoProveedorRemoto>, String> {
+) -> Result<Vec<HistorialIngresoProveedor>, String> {
     state.sesion_activa()?;
     let (desde_utc, hasta_utc) = rango_utc(desde, hasta).map_err(super::mensaje_generico)?;
     let conexion = state.conexion_secundaria()?;
     let mut statement = conexion
         .prepare(
             "SELECT uuid, cedula, nombre, empresa_nombre, placa, gafete_numero,
-                    hora_entrada, hora_salida, usuario_entrada_nombre, usuario_salida_nombre
-             FROM historial_ingresos_proveedor_sitio
-             WHERE hora_entrada >= ?1 AND hora_entrada < ?2
-             ORDER BY hora_entrada DESC",
+                    fecha_hora_ingreso, fecha_hora_salida, usuario_ingreso_nombre,
+                    usuario_salida_nombre
+             FROM registro_ingresos_proveedor
+             WHERE fecha_hora_ingreso >= ?1 AND fecha_hora_ingreso < ?2
+             ORDER BY fecha_hora_ingreso DESC",
         )
         .map_err(super::mensaje_generico)?;
     statement
@@ -180,7 +177,7 @@ pub fn listar_historial_ingresos_proveedor_sitio(
                 control_acceso::tiempo::serializar_utc(hasta_utc)
             ],
             |row| {
-                Ok(HistorialIngresoProveedorRemoto {
+                Ok(HistorialIngresoProveedor {
                     uuid: row.get(0)?,
                     cedula: row.get(1)?,
                     nombre: row.get(2)?,

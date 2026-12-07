@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { avisos } from "../avisos/avisos";
 import { useSeccionActiva } from "../contexto/BarraEstadoContexto";
-import { EVENTO_CAMBIO_EN_VIVO, EVENTO_CAMBIO_LOCAL_NUBE, EVENTO_NUBE_ACTUALIZADA } from "../eventosNube";
+import { EVENTO_CAMBIO_LOCAL } from "../eventosLocales";
 import { useRecargaVisible } from "./useRecargaVisible";
 
 /**
@@ -16,30 +16,27 @@ import { useRecargaVisible } from "./useRecargaVisible";
  * pantalla (su propio `useCallback`), acá sólo vive el envoltorio que era
  * idéntico en las tres.
  *
- * Con `escucharNube`, también recarga cuando llega una sincronización, un
- * aviso en vivo o un registro hecho en esta PC desde otra parte (ej. el
- * modal de ingreso con Ctrl+N) -- pero sólo con la pantalla a la vista;
+ * Con `escucharCambios`, también recarga cuando se registra o edita algo
+ * desde otra parte de la app (ej. el modal de ingreso con Ctrl+N) -- pero
+ * sólo con la pantalla a la vista;
  * oculta, queda pendiente y recarga una vez al volver (`useRecargaVisible`).
  */
-export function useCargaAlCambiar(recargar: (estaVigente: () => boolean) => Promise<unknown>, escucharNube = false) {
+export function useCargaAlCambiar(recargar: (estaVigente: () => boolean) => Promise<unknown>, escucharCambios = false) {
   const activa = useSeccionActiva();
   const versionVisible = useRecargaVisible();
   // Cambios que llegan con la pantalla a la vista.
   const [cambiosVistos, setCambiosVistos] = useState(0);
 
   useEffect(() => {
-    if (!escucharNube || !activa) return;
+    if (!escucharCambios || !activa) return;
     const alCambiar = () => setCambiosVistos((n) => n + 1);
-    const eventos = [EVENTO_NUBE_ACTUALIZADA, EVENTO_CAMBIO_EN_VIVO, EVENTO_CAMBIO_LOCAL_NUBE];
-    for (const evento of eventos) window.addEventListener(evento, alCambiar);
-    return () => {
-      for (const evento of eventos) window.removeEventListener(evento, alCambiar);
-    };
-  }, [activa, escucharNube]);
+    window.addEventListener(EVENTO_CAMBIO_LOCAL, alCambiar);
+    return () => window.removeEventListener(EVENTO_CAMBIO_LOCAL, alCambiar);
+  }, [activa, escucharCambios]);
 
-  // Sin `escucharNube` la versión visible no participa: esa pantalla no
+  // Sin `escucharCambios` la versión visible no participa: esa pantalla no
   // quiere enterarse de cambios externos.
-  const versionExterna = escucharNube ? versionVisible : 0;
+  const versionExterna = escucharCambios ? versionVisible : 0;
 
   useEffect(() => {
     let vigente = true;

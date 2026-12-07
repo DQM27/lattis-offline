@@ -14,12 +14,11 @@ import {
 import {
   buscarEmpresasProveedorSeleccionables,
   listarEmpresasProveedorSeleccionables,
-  listarHistorialIngresosProveedorSitio,
+  listarHistorialIngresosProveedor,
   listarTodosLosProveedoresActivos,
   registrarIngresoProveedor,
 } from "../api/proveedores";
 import type { EmpresaProveedor } from "../api/proveedores";
-import { precalentarNube } from "../api/nube";
 import {
   coincideBusqueda,
   plegar,
@@ -49,7 +48,7 @@ type Seleccion =
  * (pedido del usuario 2026-09-24): buscador arriba, ficha debajo al elegir.
  * A diferencia de contratistas, los proveedores no tienen catálogo propio
  * (registro efímero, docs/features-futuras/plan-control-proveedores.md), así
- * que el buscador usa el historial del sitio: quien ya ingresó antes se
+ * que el buscador usa el historial de proveedores: quien ya ingresó antes se
  * elige y trae su nombre y su última empresa, y sólo falta el gafete. La
  * última fila de la lista es siempre "Nuevo proveedor", que abre la ficha
  * con cédula y nombre para escribir.
@@ -87,11 +86,6 @@ export default function IngresoProveedorModal({
   const empresaRef = useRef<HTMLInputElement>(null);
   const gafeteRef = useRef<HTMLInputElement>(null);
 
-  // Mientras se escribe, las conexiones con la nube se calientan (ver
-  // `precalentarNube`).
-  useEffect(() => {
-    void precalentarNube();
-  }, []);
 
   useEffect(() => {
     listarEmpresasProveedorSeleccionables()
@@ -99,7 +93,7 @@ export default function IngresoProveedorModal({
       .catch((error) => setError(String(error)));
     // El historial y los activos sólo alimentan el buscador y sus avisos: si
     // fallan, igual se puede registrar como "Nuevo proveedor".
-    listarHistorialIngresosProveedorSitio()
+    listarHistorialIngresosProveedor()
       .then((historial) => setConocidos(proveedoresConocidos(historial)))
       .catch(() => {});
     listarTodosLosProveedoresActivos()
@@ -205,7 +199,7 @@ export default function IngresoProveedorModal({
       // Su última empresa, si sigue activa en el catálogo.
       const ultima = proveedor.empresa_nombre
         ? (empresas.find(
-            (e) => plegar(e.nombre) === plegar(proveedor.empresa_nombre ?? ""),
+            (e) => plegar(e.nombre) === plegar(proveedor.empresa_nombre),
           ) ?? null)
         : null;
       setEmpresa(ultima);

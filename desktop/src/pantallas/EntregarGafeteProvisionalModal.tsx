@@ -8,7 +8,6 @@ import {
   entregarGafeteProvisional,
   listarTodosLosGafetesProvisionalesActivos,
 } from "../api/gafetesProvisionales";
-import { precalentarNube } from "../api/nube";
 import { textoGafete, validarNumeroGafete } from "../busqueda";
 import { filtrarEncargados } from "./EntregarGafeteProvisionalModal.logica";
 
@@ -20,7 +19,7 @@ import { filtrarEncargados } from "./EntregarGafeteProvisionalModal.logica";
  * siendo el único campo bloqueante (mismo criterio que la versión móvil):
  * no se presta un gafete a texto libre sin un encargado real detrás.
  *
- * Los préstamos activos (locales y del otro dispositivo) se cargan sólo
+ * Los préstamos activos se cargan sólo
  * para avisar en la lista y en la ficha si el encargado ya tiene un gafete
  * provisional sin devolver; no bloquean la entrega.
  */
@@ -40,12 +39,6 @@ export default function EntregarGafeteProvisionalModal({
   const [enviando, setEnviando] = useState(false);
   const buscadorRef = useRef<HTMLInputElement>(null);
 
-  // Mientras se elige al encargado, las conexiones con la nube se calientan:
-  // la verificación de la entrega ya no paga conexión nueva (ver
-  // `precalentarNube`).
-  useEffect(() => {
-    void precalentarNube();
-  }, []);
 
   useEffect(() => {
     listarEncargadosRutaSeleccionables()

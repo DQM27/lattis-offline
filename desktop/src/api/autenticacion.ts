@@ -23,9 +23,7 @@ export function esErrorLogin(error: unknown): error is ErrorLogin {
 
 /// Espejo de `comandos::autenticacion::ResultadoLogin` --
 /// `debe_cambiar_password` fuerza el paso de cambio de contraseña antes de
-/// dejar operar (usuario global recién creado en el panel, con la
-/// temporal de un solo uso -- ver docs/planes-implementados/plan-autenticacion-supabase-auth.md).
-/// Siempre `false` para un login local (ROOT del arranque inicial).
+/// dejar operar (el usuario entró con una clave temporal).
 export interface ResultadoLogin {
   sesion: UsuarioSesion;
   debe_cambiar_password: boolean;
@@ -33,6 +31,11 @@ export interface ResultadoLogin {
 
 export function requiereConfiguracionInicial(): Promise<boolean> {
   return invoke("requiere_configuracion_inicial");
+}
+
+/// Crea el superusuario (ROOT) en una base sin usuarios.
+export function crearRootInicial(cedula: string, nombre: string, password: string): Promise<void> {
+  return invoke("crear_root_inicial", { cedula, nombre, password });
 }
 
 /// Cierra la ventana de splash (HTML estático, sin bundle de JS) y muestra
@@ -47,15 +50,12 @@ export function login(cedula: string, password: string): Promise<ResultadoLogin>
   return invoke("login", { cedula, password });
 }
 
-/// Cambio de contraseña contra Supabase Auth -- tanto el obligatorio tras
-/// un primer login con temporal (`debe_cambiar_password`) como el
-/// rutinario. Revalida `passwordActual` del lado del backend antes de
-/// aceptar la nueva, no alcanza con tener la sesión abierta.
-export function cambiarPasswordSupabase(
-  passwordActual: string,
-  passwordNueva: string,
-): Promise<void> {
-  return invoke("cambiar_password_supabase", { passwordActual, passwordNueva });
+/// Cambio de la propia contraseña -- tanto el obligatorio tras entrar con
+/// una temporal (`debe_cambiar_password`) como el rutinario. El núcleo
+/// revalida `passwordActual` antes de aceptar la nueva: no alcanza con tener
+/// la sesión abierta.
+export function cambiarPassword(passwordActual: string, passwordNueva: string): Promise<void> {
+  return invoke("cambiar_password", { passwordActual, passwordNueva });
 }
 
 export function cerrarSesion(): Promise<void> {

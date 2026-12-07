@@ -1,5 +1,5 @@
 import { invoke } from "./invocar";
-import { solicitarSincronizacionNube } from "../eventosNube";
+import { avisarCambioLocal } from "../eventosLocales";
 
 // Espejo de comandos/rutas.rs y dto/rutas.rs — ver también
 // src/application/rutas.rs y src/models/{vehiculo_ruta,encargado_ruta,salida_ruta}.rs
@@ -59,13 +59,13 @@ export function listarVehiculosRutaSeleccionables(): Promise<VehiculoRuta[]> {
 
 export async function crearVehiculoRuta(datos: DatosVehiculoRuta): Promise<number> {
   const id = await invoke<number>("crear_vehiculo_ruta", { datos });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
 export async function actualizarVehiculoRuta(id: number, datos: DatosVehiculoRuta): Promise<void> {
   await invoke("actualizar_vehiculo_ruta", { id, datos });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 /** Para la grilla de administración -- trae activos e inactivos.
@@ -82,7 +82,7 @@ export function listarEncargadosRutaSeleccionables(): Promise<EncargadoRuta[]> {
 
 export async function crearEncargadoRuta(datos: DatosEncargadoRuta): Promise<number> {
   const id = await invoke<number>("crear_encargado_ruta", { datos });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
@@ -91,7 +91,7 @@ export async function actualizarEncargadoRuta(
   datos: DatosEncargadoRuta,
 ): Promise<void> {
   await invoke("actualizar_encargado_ruta", { id, datos });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 /** Para la grilla de administración -- trae activas y dadas de baja.
@@ -108,24 +108,24 @@ export function listarRutasSeleccionables(): Promise<Ruta[]> {
 
 export async function crearRuta(numero: number): Promise<number> {
   const id = await invoke<number>("crear_ruta", { numero });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
 export async function crearRutasRango(desde: number, hasta: number): Promise<number[]> {
   const ids = await invoke<number[]>("crear_rutas_rango", { desde, hasta });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return ids;
 }
 
 export async function darDeBajaRuta(id: number): Promise<void> {
   await invoke("dar_de_baja_ruta", { id });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 export async function reactivarRuta(id: number): Promise<void> {
   await invoke("reactivar_ruta", { id });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 /** Fila para la pantalla "Rutas activas" -- análoga a
@@ -192,13 +192,13 @@ export interface SalidaRuta {
 
 export async function registrarSalidaRuta(solicitud: SolicitudSalidaRuta): Promise<number> {
   const id = await invoke<number>("registrar_salida_ruta", { solicitud });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
 export async function registrarRetornoRuta(salidaId: number): Promise<void> {
   await invoke("registrar_retorno_ruta", { salidaId });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 export function listarRutasActivas(): Promise<SalidaRutaActivaResumen[]> {

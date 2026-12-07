@@ -63,16 +63,9 @@ pub fn listar_gafetes_provisionales_activos(
         .map_err(mensaje_gafete_provisional)
 }
 
-/// Espejo de `prestamos_gafete_provisional_historial_sitio` (ver
-/// `database::schema`, migración 50) -- préstamos del sitio generados por
-/// CUALQUIER dispositivo, incluido éste. Mismo criterio que
-/// `listar_historial_ingresos_proveedor_sitio` (`comandos::proveedores`):
-/// esta caché ya incluye lo que ESTE dispositivo entregó (vuelve sincronizada
-/// desde Supabase), así que la pantalla la usa como única fuente para
-/// "Historial" -- sin fusionar con la tabla local, mismo criterio que
-/// Proveedores/Visitas (volumen bajo, no amerita esa complejidad extra).
+/// Un préstamo de gafete provisional (abierto o devuelto) de este equipo.
 #[derive(serde::Serialize)]
-pub struct PrestamoGafeteProvisionalHistorialSitio {
+pub struct PrestamoGafeteProvisionalHistorial {
     pub uuid: String,
     pub encargado_nombre: String,
     pub encargado_codigo_empleado: String,
@@ -84,11 +77,11 @@ pub struct PrestamoGafeteProvisionalHistorialSitio {
 }
 
 #[tauri::command(async)]
-pub fn listar_gafetes_provisionales_historial_sitio(
+pub fn listar_gafetes_provisionales_historial(
     desde: Option<NaiveDate>,
     hasta: Option<NaiveDate>,
     state: tauri::State<GuiState>,
-) -> Result<Vec<PrestamoGafeteProvisionalHistorialSitio>, String> {
+) -> Result<Vec<PrestamoGafeteProvisionalHistorial>, String> {
     state.sesion_activa()?;
     // Mismo filtro de período que Historial y el historial de proveedores
     // (selector "Período", ver `rango_utc`) -- `fecha_hora_entrega` ya se
@@ -100,7 +93,7 @@ pub fn listar_gafetes_provisionales_historial_sitio(
             "SELECT uuid, encargado_nombre, encargado_codigo_empleado, gafete_numero,
                     fecha_hora_entrega, usuario_entrega_nombre, fecha_hora_devolucion,
                     usuario_devolucion_nombre
-             FROM prestamos_gafete_provisional_historial_sitio
+             FROM prestamos_gafete_provisional
              WHERE fecha_hora_entrega >= ?1 AND fecha_hora_entrega < ?2
              ORDER BY fecha_hora_entrega DESC",
         )
@@ -112,7 +105,7 @@ pub fn listar_gafetes_provisionales_historial_sitio(
                 control_acceso::tiempo::serializar_utc(hasta_utc)
             ],
             |row| {
-                Ok(PrestamoGafeteProvisionalHistorialSitio {
+                Ok(PrestamoGafeteProvisionalHistorial {
                     uuid: row.get(0)?,
                     encargado_nombre: row.get(1)?,
                     encargado_codigo_empleado: row.get(2)?,

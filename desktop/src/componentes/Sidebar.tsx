@@ -13,7 +13,6 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Seccion } from "../App";
 import MenuContextualSecciones from "./MenuContextualSecciones";
-import UnidadOperativa from "./UnidadOperativa";
 import VersionFooter from "./VersionFooter";
 
 interface FilaSeccion {
@@ -82,7 +81,6 @@ export default function Sidebar({
   onReordenar,
   onCambiarVisibilidad,
   onRestablecer,
-  recargarUnidad,
   posicionMenuSecciones,
   onPosicionMenuSecciones,
   pie,
@@ -99,8 +97,6 @@ export default function Sidebar({
   onReordenar: (orden: Seccion[]) => void;
   onCambiarVisibilidad: (id: Seccion, visible: boolean) => void;
   onRestablecer: () => void;
-  /** Cuando cambia, se vuelve a leer la unidad (ver `useIdentidadEquipo`). */
-  recargarUnidad?: unknown;
   /** La versión de abajo es también el botón de buscar actualización. */
   /** Dónde está abierto el menú para mostrar/ocultar secciones (`null`,
    * cerrado). Lo abre el clic derecho acá o «Personalizar menú» del menú de
@@ -155,7 +151,6 @@ export default function Sidebar({
                 </span>
               ))}
             </span>
-            <UnidadOperativa recargar={recargarUnidad} />
           </div>
         )}
         <button

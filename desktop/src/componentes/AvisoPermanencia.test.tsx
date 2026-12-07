@@ -27,11 +27,11 @@ describe("AvisoPermanencia", () => {
       <AvisoPermanencia texto="1 lleva más de 14 h adentro" activo={false} critico onAlternar={() => {}} />,
     );
     expect(screen.getByRole("button").className).toContain("aviso-permanencia-critico");
-    expect(container.querySelector("svg")?.getAttribute("class")).toContain("punto-conexion-parpadeo");
+    expect(container.querySelector("svg")?.getAttribute("class")).toContain("punto-parpadeo");
     rerender(<AvisoPermanencia texto="x" activo={false} onAlternar={() => {}} />);
     expect(screen.getByRole("button").className).not.toContain("aviso-permanencia-critico");
     expect(container.querySelector("svg")?.getAttribute("class") ?? "").not.toContain(
-      "punto-conexion-parpadeo",
+      "punto-parpadeo",
     );
   });
 });

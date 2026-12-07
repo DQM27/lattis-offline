@@ -1,9 +1,9 @@
 import type { ColDef } from "ag-grid-community";
 import { columnaFecha, columnaGafete, columnaHora } from "../componentes/columnasComunes";
 
-/** Lo que tienen en común los ingresos de la unidad que la PC copia de la
- * nube (proveedores y visitas por correo). */
-interface IngresoSitio {
+/** Lo que tienen en común los ingresos de proveedores y de visitas por
+ * correo. */
+interface IngresoSimple {
   cedula: string;
   nombre: string;
   placa: string | null;
@@ -19,7 +19,7 @@ type Campo<T> = ColDef<T>["field"];
 /** Columnas de los historiales de proveedores y de visitas por correo:
  * idénticas salvo la tercera (`detalle`: la empresa o el motivo). Los
  * `colId`/`field` no cambian: son la clave del layout guardado. */
-export function columnasIngresoSitio<T extends IngresoSitio>(detalle: ColDef<T>): ColDef<T>[] {
+export function columnasIngreso<T extends IngresoSimple>(detalle: ColDef<T>): ColDef<T>[] {
   return [
     {
       field: "cedula" as Campo<T>,

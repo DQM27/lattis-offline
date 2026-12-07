@@ -96,8 +96,7 @@ export default function Auditoria() {
   }, []);
 
   // `true`: mismo criterio que Historial.tsx/Gafetes.tsx -- sin esto, un
-  // cambio auditado hecho en otra pantalla (o en otro dispositivo del
-  // sitio) nunca se reflejaba acá salvo que se reiniciara la app, porque
+  // cambio auditado hecho en otra pantalla nunca se reflejaba acá salvo que se reiniciara la app, porque
   // esta pantalla queda montada para siempre (ver `visitadas` en App.tsx) y
   // antes sólo cargaba una vez, al montar.
   useCargaAlCambiar(recargar, true);

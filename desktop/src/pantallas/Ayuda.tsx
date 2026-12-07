@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { buscarEnManual } from "../../../supabase/functions/_shared/manual/buscar.ts";
-import type { DestinoEnlace } from "../../../supabase/functions/_shared/manual/manual.ts";
+import { buscarEnManual } from "../ayuda/manual/buscar.ts";
+import type { DestinoEnlace } from "../ayuda/manual/manual.ts";
 import { manual } from "../ayuda/contenido";
 import Markdown, { PREFIJO_ANCLA } from "../ayuda/Markdown";
 import { useBarraEstado } from "../contexto/BarraEstadoContexto";

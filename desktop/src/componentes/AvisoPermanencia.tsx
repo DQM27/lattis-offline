@@ -32,7 +32,7 @@ export default function AvisoPermanencia({
         size={14}
         strokeWidth={2}
         aria-hidden="true"
-        className={critico ? "punto-conexion-parpadeo" : undefined}
+        className={critico ? "punto-parpadeo" : undefined}
       />
       {texto}
     </button>

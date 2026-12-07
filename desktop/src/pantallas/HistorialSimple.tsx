@@ -11,8 +11,8 @@ import { useBarraEstado } from "../contexto/BarraEstadoContexto";
 import { textoConteo, useConteoVisible } from "../componentes/conteoTabla";
 import type { PropsHistorialClase } from "./Historial.logica";
 
-export interface ConfigHistorialSitio<T> {
-  /** Lee el historial de la unidad en el rango (vacío = abierto). */
+export interface ConfigHistorialSimple<T> {
+  /** Lee el historial en el rango (vacío = abierto). */
   listar: (desde?: string, hasta?: string) => Promise<T[]>;
   /** Estable (fuera del componente): ver el `useMemo` de `columnas` en Activos. */
   columnas: ColDef<T>[];
@@ -24,13 +24,13 @@ export interface ConfigHistorialSitio<T> {
 }
 
 /**
- * Historiales de la unidad que la PC sólo copia de la nube (proveedores,
- * visitas por correo, gafetes provisionales KOF): buscador, rango de fechas,
+ * Historiales de proveedores, visitas por correo y gafetes provisionales
+ * KOF: buscador, rango de fechas,
  * exportación y la grilla. Las tres pantallas eran la misma copiada, sólo
  * cambiaban la consulta, las columnas y los textos (auditoría 2026-11-13).
- * Contratistas tiene su propia pantalla: junta lo local con la nube.
+ * Contratistas tiene su propia pantalla (exporta con las columnas del núcleo).
  */
-export default function HistorialSitio<T extends { uuid: string }>({
+export default function HistorialSimple<T extends { uuid: string }>({
   selector,
   desde,
   hasta,
@@ -41,7 +41,7 @@ export default function HistorialSitio<T extends { uuid: string }>({
   placeholderBusqueda,
   nombreArchivo,
   tituloExportacion,
-}: PropsHistorialClase & ConfigHistorialSitio<T>) {
+}: PropsHistorialClase & ConfigHistorialSimple<T>) {
   const [filas, setFilas] = useState<T[]>([]);
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState("");

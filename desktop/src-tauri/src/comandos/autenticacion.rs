@@ -4,7 +4,9 @@
 
 use control_acceso::mensajes::mensaje_usuario;
 use control_acceso::services::autenticacion_service::{UsuarioSesion, verificar_candidato};
-use control_acceso::services::error::AutenticacionError;
+use control_acceso::services::error::{AutenticacionError, UsuarioServiceError};
+use control_acceso::services::password::generar_hash;
+use control_acceso::services::usuario_service::CrearRootInicialInput;
 
 use crate::estado::GuiState;
 
@@ -14,6 +16,35 @@ pub fn requiere_configuracion_inicial(state: tauri::State<GuiState>) -> Result<b
         .core()
         .requiere_configuracion_inicial()
         .map_err(super::mensaje_generico)
+}
+
+/// Crea el superusuario (ROOT) en una base sin usuarios. Las validaciones
+/// baratas y el alta toman el candado del núcleo; el hash de Argon2 (lento)
+/// corre entre las dos, sin él. Que ya exista un ROOT se revisa al insertar,
+/// en la misma operación (`crear_root_inicial_con_hash`).
+#[tauri::command(async)]
+pub fn crear_root_inicial(
+    cedula: String,
+    nombre: String,
+    password: String,
+    state: tauri::State<GuiState>,
+) -> Result<(), String> {
+    let input = CrearRootInicialInput {
+        cedula,
+        nombre,
+        password,
+    };
+    state
+        .core()
+        .validar_datos_para_root_inicial(&input)
+        .map_err(mensaje_usuario)?;
+    let hash = generar_hash(&input.password)
+        .map_err(|error| mensaje_usuario(UsuarioServiceError::from(error)))?;
+    state
+        .core()
+        .crear_root_inicial_con_hash(input, hash)
+        .map_err(mensaje_usuario)?;
+    Ok(())
 }
 
 #[derive(serde::Serialize)]

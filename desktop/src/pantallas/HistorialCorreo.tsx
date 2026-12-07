@@ -1,24 +1,22 @@
-import { listarHistorialIngresosCorreoSitio } from "../api/correo";
-import type { HistorialIngresoCorreoRemoto } from "../api/correo";
+import { listarHistorialIngresosCorreo } from "../api/correo";
+import type { HistorialIngresoCorreo } from "../api/correo";
 import type { PropsHistorialClase } from "./Historial.logica";
-import HistorialSitio from "./HistorialSitio";
-import { columnasIngresoSitio } from "./HistorialSitio.columnas";
+import HistorialSimple from "./HistorialSimple";
+import { columnasIngreso } from "./HistorialSimple.columnas";
 
-const COLUMNAS = columnasIngresoSitio<HistorialIngresoCorreoRemoto>({
+const COLUMNAS = columnasIngreso<HistorialIngresoCorreo>({
   field: "motivo",
   headerName: "Motivo",
   flex: 1.2,
   minWidth: 140,
-  valueFormatter: (p) => p.value ?? "—",
 });
 
-/** Historial de visitas por correo: lee `historial_ingresos_correo_sitio`,
- * toda la unidad. Las visitas agendadas siguen en su propia pantalla. */
+/** Historial de visitas autorizadas por correo. */
 export default function HistorialCorreo(props: PropsHistorialClase) {
   return (
-    <HistorialSitio<HistorialIngresoCorreoRemoto>
+    <HistorialSimple<HistorialIngresoCorreo>
       {...props}
-      listar={listarHistorialIngresosCorreoSitio}
+      listar={listarHistorialIngresosCorreo}
       columnas={COLUMNAS}
       idGrilla="correo-historial"
       placeholderBusqueda="Cédula, nombre o motivo…"

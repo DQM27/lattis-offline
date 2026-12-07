@@ -1,25 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSeccionActiva } from "../contexto/BarraEstadoContexto";
-import {
-  EVENTO_CAMBIO_EN_VIVO,
-  EVENTO_CAMBIO_LOCAL_NUBE,
-  EVENTO_NUBE_ACTUALIZADA,
-} from "../eventosNube";
-
-/** Eventos que dejan desactualizada una pantalla que no se está viendo:
- * una sincronización, un aviso en vivo, o un registro hecho en esta misma PC
- * desde otra pantalla (`solicitarSincronizacionNube`). */
-const EVENTOS_DE_CAMBIO = [EVENTO_NUBE_ACTUALIZADA, EVENTO_CAMBIO_EN_VIVO, EVENTO_CAMBIO_LOCAL_NUBE];
+import { EVENTO_CAMBIO_LOCAL } from "../eventosLocales";
 
 /**
  * Versión de los datos que la pantalla debe mostrar: sube cuando hay que
  * recargar, pero SÓLO mientras la pantalla está a la vista.
  *
  * La app deja montada cada sección visitada (ver `visitadas` en App.tsx), y
- * antes todas recargaban en cada sincronización, aviso en vivo o pulso
- * periódico aunque estuvieran ocultas -- con varias pantallas abiertas eran
- * decenas de consultas cada pocos minutos, incluidos historiales de 6 meses
- * que nadie estaba mirando (auditoría 2026-11-13). Ahora:
+ * recargar todas en cada cambio aunque estén ocultas haría consultas que
+ * nadie está mirando (historiales de meses, por ejemplo). Así:
  *
  * - visible: `senal` cambia -> la versión sube enseguida;
  * - oculta: lo que llegue (`senal` o un evento de cambio) sólo la marca como
@@ -42,10 +31,9 @@ export function useRecargaVisible(senal = 0): number {
   useEffect(() => {
     if (activa) return;
     const marcar = () => setEstado((actual) => (actual.pendiente ? actual : { ...actual, pendiente: true }));
-    for (const evento of EVENTOS_DE_CAMBIO) window.addEventListener(evento, marcar);
-    return () => {
-      for (const evento of EVENTOS_DE_CAMBIO) window.removeEventListener(evento, marcar);
-    };
+    // Un registro o una edición hecha desde otra pantalla (`avisarCambioLocal`).
+    window.addEventListener(EVENTO_CAMBIO_LOCAL, marcar);
+    return () => window.removeEventListener(EVENTO_CAMBIO_LOCAL, marcar);
   }, [activa]);
 
   return estado.version;

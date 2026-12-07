@@ -1,4 +1,4 @@
-import { solicitarSincronizacionNube } from "../eventosNube";
+import { avisarCambioLocal } from "../eventosLocales";
 import { invoke } from "./invocar";
 
 // Espejo de comandos/gafetes.rs y dto/gafetes.rs.
@@ -16,9 +16,9 @@ export type MotivoResolucionGafete = "Pagado" | "Aparecido";
  * de `ClaseActivo` (`activosUnificados.ts`). */
 export type ClaseTenedorGafete = "contratista" | "proveedor" | "correo" | "kof";
 
-/** Dónde vive el registro: en este equipo (`id`) o en el otro dispositivo del
- * sitio (`uuid`). Espejo de `application::OrigenTenedorGafete`. */
-export type OrigenTenedorGafete = { tipo: "local"; id: number } | { tipo: "remoto"; uuid: string };
+/** El registro del que tiene el gafete. Espejo de
+ * `application::OrigenTenedorGafete`. */
+export type OrigenTenedorGafete = { tipo: "local"; id: number };
 
 /** Espejo de `application::TenedorGafete`: uno de los que tienen abierto un
  * gafete. `detalle` es la empresa (contratista, proveedor), el motivo (correo)
@@ -120,13 +120,12 @@ export function historialGafete(id: number): Promise<IncidenteGafete[]> {
   return invoke("historial_gafete", { id });
 }
 
-// Cada cambio del catálogo pide subir enseguida (`solicitarSincronizacionNube`),
-// igual que contratistas o ingresos: sin esto, el otro equipo del sitio no se
-// enteraba hasta la sincronización periódica o el botón "Sincronizar".
+// Cada cambio del catálogo avisa (`avisarCambioLocal`), igual que
+// contratistas o ingresos: las pantallas montadas recargan.
 
 export async function crearGafete(numero: number, tipo: TipoGafeteEntrada): Promise<number> {
   const id = await invoke<number>("crear_gafete", { numero, tipo });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
@@ -136,7 +135,7 @@ export async function crearGafetesRango(
   tipo: TipoGafeteEntrada,
 ): Promise<number[]> {
   const ids = await invoke<number[]>("crear_gafetes_rango", { desde, hasta, tipo });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return ids;
 }
 
@@ -154,19 +153,19 @@ export async function reportarGafetePerdido(
   detalle: string | null,
 ): Promise<void> {
   await invoke("reportar_gafete_perdido", { id, responsable, detalle });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 /** El responsable pagó: se le quita la marca; el gafete sigue perdido. */
 export async function registrarPagoGafete(id: number, detalle: string | null): Promise<void> {
   await invoke("registrar_pago_gafete", { id, detalle });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 /** Apareció o se reimprimió: vuelve a estar disponible. */
 export async function recuperarGafete(id: number, detalle: string): Promise<void> {
   await invoke("recuperar_gafete", { id, detalle });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 /** Qué es un número escrito en el conteo físico. Espejo de

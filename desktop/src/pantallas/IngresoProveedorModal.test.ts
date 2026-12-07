@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { datosNuevoDesdeBusqueda, proveedoresConocidos } from "./IngresoProveedorModal.logica";
 
-const ingreso = (cedula: string, nombre: string, empresa: string | null, fecha: string) => ({
+const ingreso = (cedula: string, nombre: string, empresa: string, fecha: string) => ({
   cedula,
   nombre,
   empresa_nombre: empresa,
@@ -22,7 +22,7 @@ describe("proveedoresConocidos", () => {
   });
 
   it("ignora filas sin cédula", () => {
-    expect(proveedoresConocidos([ingreso("  ", "X", null, "2026-09-01T10:00:00Z")])).toEqual([]);
+    expect(proveedoresConocidos([ingreso("  ", "X", "", "2026-09-01T10:00:00Z")])).toEqual([]);
   });
 });
 

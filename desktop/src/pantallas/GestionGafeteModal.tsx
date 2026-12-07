@@ -12,7 +12,6 @@ import {
   recuperarGafete,
   registrarPagoGafete,
   reportarGafetePerdido,
-  verificarCheckInVisita,
 } from "../api";
 import type { ContratistaResumen, EncargadoRuta, GafeteResumen, ResponsableGafete } from "../api";
 import { fechaLocalYMD, textoFechaDDMMYYYY } from "../tiempo";
@@ -42,10 +41,9 @@ interface ResponsableElegido {
  * completo.
  *
  * - Disponible → abre directo en **Reportar perdido**: "Responsable conocido"
- *   (contratista por cédula o nombre, visita por cédula, KOF de la lista de
- *   encargados; detalle opcional) o "Responsable desconocido" (detalle
- *   obligatorio). Proveedor no tiene catálogo de personas: sólo
- *   "Responsable desconocido".
+ *   (contratista por cédula o nombre, Personal KOF de su lista; detalle
+ *   opcional) o "Responsable desconocido" (detalle obligatorio). Proveedor y
+ *   visita no tienen catálogo de personas: sólo "Responsable desconocido".
  * - Perdido → **Registrar pago** (si tiene responsable: se le quita la marca,
  *   el gafete sigue perdido) o **Recuperar** (apareció o llegó reimpreso;
  *   detalle obligatorio).
@@ -59,23 +57,21 @@ export default function GestionGafeteModal({
   onCambiado: () => void;
   onCerrar: () => void;
 }) {
-  const esVisita = gafete.tipo === "Visita";
   const esProvisionalKof = gafete.tipo === "ProvisionalKof";
-  const esProveedor = gafete.tipo === "Proveedor";
   const esContratista = gafete.tipo === "Contratista";
+  const sinCatalogo = !esContratista && !esProvisionalKof;
   const perdido = gafete.estado === "Perdido";
   const responsableActual = nombrePortador(gafete);
   const nombreUsuario = useNombreUsuario();
 
   // Si sólo hay una opción, ya viene elegida.
   const [accion, setAccion] = useState<Accion | null>(() => {
-    if (!perdido) return esProveedor ? "sin_responsable" : null;
+    if (!perdido) return sinCatalogo ? "sin_responsable" : null;
     return responsableActual ? null : "recuperar";
   });
   const [elegido, setElegido] = useState<ResponsableElegido | null>(null);
   const [detalle, setDetalle] = useState("");
   const [filtro, setFiltro] = useState("");
-  const [cedulaVisita, setCedulaVisita] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -95,7 +91,7 @@ export default function GestionGafeteModal({
     elegirContratista,
   );
 
-  // Catálogo de encargados de ruta para KOF -- mismo combobox y catálogo
+  // Catálogo del Personal KOF -- mismo combobox y catálogo
   // (`listarEncargadosRutaSeleccionables`, sólo activos) que ya usa
   // `EntregarGafeteProvisionalModal`.
   const [encargados, setEncargados] = useState<EncargadoRuta[]>([]);
@@ -117,7 +113,6 @@ export default function GestionGafeteModal({
     setError(null);
     setElegido(null);
     setFiltro("");
-    setCedulaVisita("");
     setEncargadoTexto("");
     setAccion(nueva);
   }
@@ -128,24 +123,6 @@ export default function GestionGafeteModal({
       responsable: { tipo: "contratista", id: contratista.id },
       nombre: `${contratista.nombre} · ${contratista.cedula}`,
     });
-  }
-
-  /** Visitantes sólo se resuelven por cédula exacta, mismo mecanismo que el
-   * check-in (`verificarCheckInVisita`). */
-  async function buscarVisitante() {
-    setError(null);
-    setEnviando(true);
-    try {
-      const { visitante } = await verificarCheckInVisita(cedulaVisita.trim());
-      setElegido({
-        responsable: { tipo: "visita", id: visitante.id },
-        nombre: `${visitante.nombre} · ${cedulaVisita.trim()}`,
-      });
-    } catch (error) {
-      setError(String(error));
-    } finally {
-      setEnviando(false);
-    }
   }
 
   function elegirEncargado() {
@@ -229,7 +206,7 @@ export default function GestionGafeteModal({
         )}
 
         <div className="opciones-tarjeta" role="group" aria-label="Opciones">
-          {!perdido && !esProveedor && (
+          {!perdido && !sinCatalogo && (
             <Tarjeta
               activa={accion === "con_responsable"}
               onElegir={() => elegirAccion("con_responsable")}
@@ -274,29 +251,6 @@ export default function GestionGafeteModal({
               Cambiar
             </button>
           </p>
-        )}
-
-        {accion === "con_responsable" && !elegido && esVisita && (
-          <form
-            style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end" }}
-            onSubmit={(evento) => {
-              evento.preventDefault();
-              buscarVisitante();
-            }}
-          >
-            <label className="campo" style={{ flex: 1 }}>
-              Cédula del visitante
-              <input
-                value={cedulaVisita}
-                onChange={(evento) => setCedulaVisita(evento.target.value)}
-                autoFocus
-                placeholder="Cédula…"
-              />
-            </label>
-            <button type="submit" className="boton" disabled={enviando || !cedulaVisita.trim()}>
-              Buscar
-            </button>
-          </form>
         )}
 
         {accion === "con_responsable" && !elegido && esProvisionalKof && (

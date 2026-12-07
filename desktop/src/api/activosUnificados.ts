@@ -21,15 +21,13 @@ import type { FilaProveedorActiva } from "./proveedores";
 
 // Vista unificada de "quién está adentro" (pantalla Activos): contratistas,
 // proveedores, visitas autorizadas por correo y préstamos de gafete
-// provisional KOF. Cada clase ya tenía su propio listado -- local más lo que
-// abrió el otro dispositivo del sitio -- y su propia forma de cerrarse; acá sólo
-// se llevan a una fila común, sin tocar el núcleo ni la base. Rutas y visitas
-// agendadas quedan fuera a propósito.
+// provisional KOF. Cada clase tiene su propio listado y su propia forma de
+// cerrarse; acá sólo se llevan a una fila común, sin tocar el núcleo ni la base.
 
 export type ClaseActivo = "contratista" | "proveedor" | "correo" | "kof";
 
 /** La fila original de cada clase: es lo que `cerrarActivo` necesita para saber
- * cómo cerrarla (local en este equipo, o remota contra la nube). */
+ * cómo cerrarla. */
 export type FuenteActivo =
   | { clase: "contratista"; fila: FilaActiva }
   | { clase: "proveedor"; fila: FilaProveedorActiva }
@@ -38,8 +36,8 @@ export type FuenteActivo =
 
 export interface ActivoUnificado {
   clase: ClaseActivo;
-  /** Única entre clases: un `id` local 7 de contratistas y uno de proveedores
-   * no pueden chocar en la grilla. */
+  /** Única entre clases: el `id` 7 de contratistas y el de proveedores no
+   * pueden chocar en la grilla. */
   clave: string;
   /** `null` donde no hay (el préstamo KOF es de un encargado con código de
    * empleado, no con cédula). */
@@ -170,12 +168,9 @@ export async function listarActivosUnificados(): Promise<{
 }
 
 /** La `clave` que tiene en la tabla el activo al que se refiere un tenedor del
- * núcleo: la misma forma que arma cada `activoDesde*` (clase, y `local-<id>` o
- * `remoto-<uuid>`). */
+ * núcleo: la misma forma que arma cada `activoDesde*` (clase e id). */
 export function claveDeTenedor(tenedor: TenedorGafete): string {
-  const origen =
-    tenedor.origen.tipo === "local" ? `local-${tenedor.origen.id}` : `remoto-${tenedor.origen.uuid}`;
-  return `${tenedor.clase}-${origen}`;
+  return `${tenedor.clase}-${tenedor.origen.id}`;
 }
 
 /** Los activos ya cargados a los que se refieren los tenedores que contestó el
@@ -207,46 +202,35 @@ export interface ResultadoCierreDeActivos {
 /** Da la salida a varios activos de una vez y NUNCA lanza: lo que no se pudo
  * cerrar vuelve en `rechazados` con su motivo, y lo demás se cierra igual.
  *
- * Los contratistas, locales y remotos, van todos en una sola llamada al núcleo
- * (`registrarSalidasContratistas`: una transacción, un `PATCH` por cada 50 y un
- * solo aviso de sincronización). Las demás clases siguen cerrándose de una en
- * una, cada una por su camino, hasta que tengan su propio lote. */
+ * Los contratistas van todos en una sola llamada al núcleo
+ * (`registrarSalidasContratistas`, una transacción). Las demás clases se
+ * cierran de una en una, cada una por su camino. */
 export async function cerrarActivos(
   activos: readonly ActivoUnificado[],
 ): Promise<ResultadoCierreDeActivos> {
   const cerrados = new Set<string>();
   const motivos = new Map<string, string>();
 
-  const locales = new Map<number, ActivoUnificado>();
-  const remotos = new Map<string, ActivoUnificado>();
+  const contratistas = new Map<number, ActivoUnificado>();
   for (const activo of activos) {
-    if (activo.fuente.clase !== "contratista") continue;
-    const { fila } = activo.fuente;
-    if (fila.origen === "local") locales.set(fila.registro_id, activo);
-    else remotos.set(fila.uuid_remoto, activo);
+    if (activo.fuente.clase === "contratista") {
+      contratistas.set(activo.fuente.fila.registro_id, activo);
+    }
   }
 
-  if (locales.size + remotos.size > 0) {
+  if (contratistas.size > 0) {
     try {
-      const resultado = await registrarSalidasContratistas([...locales.keys()], [...remotos.keys()]);
-      for (const id of resultado.locales.cerrados) {
-        const activo = locales.get(id);
+      const resultado = await registrarSalidasContratistas([...contratistas.keys()]);
+      for (const id of resultado.cerrados) {
+        const activo = contratistas.get(id);
         if (activo) cerrados.add(activo.clave);
       }
-      for (const uuid of resultado.remotos.cerrados) {
-        const activo = remotos.get(uuid);
-        if (activo) cerrados.add(activo.clave);
-      }
-      for (const { id, mensaje } of resultado.locales.rechazados) {
-        const activo = locales.get(id);
-        if (activo) motivos.set(activo.clave, mensaje);
-      }
-      for (const { uuid, mensaje } of resultado.remotos.rechazados) {
-        const activo = remotos.get(uuid);
+      for (const { id, mensaje } of resultado.rechazados) {
+        const activo = contratistas.get(id);
         if (activo) motivos.set(activo.clave, mensaje);
       }
     } catch (error) {
-      for (const activo of [...locales.values(), ...remotos.values()]) {
+      for (const activo of contratistas.values()) {
         motivos.set(activo.clave, String(error));
       }
     }
@@ -276,7 +260,7 @@ export async function cerrarActivos(
 }
 
 /** Da la salida de un contratista, proveedor o visita por correo, o registra la
- * devolución de un gafete KOF, cada uno por su camino (local o remoto). */
+ * devolución de un gafete KOF, cada uno por su camino. */
 export function cerrarActivo(activo: ActivoUnificado): Promise<void> {
   const { fuente } = activo;
   switch (fuente.clase) {

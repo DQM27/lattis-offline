@@ -91,3 +91,17 @@ pub fn registrar_salida(id: i64, state: tauri::State<GuiState>) -> Result<(), St
         .registrar_salida(&sesion, id)
         .map_err(mensaje_salida)
 }
+
+/// Da la salida a varios contratistas en una sola transacción. Una salida
+/// rechazada no frena a las demás: vuelve en `rechazados` con su motivo.
+#[tauri::command(async)]
+pub fn registrar_salidas_contratistas(
+    ids: Vec<i64>,
+    state: tauri::State<GuiState>,
+) -> Result<control_acceso::application::ResultadoSalidas, String> {
+    let sesion = state.sesion_activa()?;
+    state
+        .core()
+        .registrar_salidas(&sesion, &ids)
+        .map_err(mensaje_salida)
+}

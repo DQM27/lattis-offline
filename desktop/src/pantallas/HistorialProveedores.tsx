@@ -1,24 +1,22 @@
-import { listarHistorialIngresosProveedorSitio } from "../api/proveedores";
-import type { HistorialIngresoProveedorRemoto } from "../api/proveedores";
+import { listarHistorialIngresosProveedor } from "../api/proveedores";
+import type { HistorialIngresoProveedor } from "../api/proveedores";
 import type { PropsHistorialClase } from "./Historial.logica";
-import HistorialSitio from "./HistorialSitio";
-import { columnasIngresoSitio } from "./HistorialSitio.columnas";
+import HistorialSimple from "./HistorialSimple";
+import { columnasIngreso } from "./HistorialSimple.columnas";
 
-const COLUMNAS = columnasIngresoSitio<HistorialIngresoProveedorRemoto>({
+const COLUMNAS = columnasIngreso<HistorialIngresoProveedor>({
   field: "empresa_nombre",
   headerName: "Empresa",
   flex: 1.2,
   minWidth: 140,
-  valueFormatter: (p) => p.value ?? "—",
 });
 
-/** Historial de proveedores: lee `historial_ingresos_proveedor_sitio`, una
- * caché que sólo sincroniza la PC (el celular no la trae a propósito). */
+/** Historial de proveedores. */
 export default function HistorialProveedores(props: PropsHistorialClase) {
   return (
-    <HistorialSitio<HistorialIngresoProveedorRemoto>
+    <HistorialSimple<HistorialIngresoProveedor>
       {...props}
-      listar={listarHistorialIngresosProveedorSitio}
+      listar={listarHistorialIngresosProveedor}
       columnas={COLUMNAS}
       idGrilla="proveedores-historial"
       placeholderBusqueda="Cédula, nombre, empresa…"

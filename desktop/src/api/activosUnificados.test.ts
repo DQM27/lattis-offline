@@ -14,7 +14,7 @@ import {
   claveDeTenedor,
   listarActivosUnificados,
 } from "./activosUnificados";
-import { EVENTO_CAMBIO_LOCAL_NUBE } from "../eventosNube";
+import { EVENTO_CAMBIO_LOCAL } from "../eventosLocales";
 import { tenedoresDelGafete } from "./gafetes";
 import type { TenedorGafete } from "./gafetes";
 import type { FilaActiva } from "./activos";
@@ -25,7 +25,6 @@ import type { FilaProveedorActiva } from "./proveedores";
 const invocar = vi.mocked(invoke);
 
 const contratistaLocal: FilaActiva = {
-  origen: "local",
   registro_id: 7,
   contratista_id: 3,
   cedula: "1-0847-0293",
@@ -42,27 +41,15 @@ const contratistaLocal: FilaActiva = {
   nivel_permanencia: "Aviso",
 };
 
-const contratistaRemoto: FilaActiva = {
-  origen: "remoto",
-  uuid_remoto: "uuid-c",
-  registro_id: null,
-  contratista_id: null,
-  cedula: null,
-  contratista_nombre: "Persona Remota",
-  empresa_nombre: null,
-  tipo_ingreso: null,
-  medio_ingreso: null,
-  fecha_hora_ingreso: "2027-03-08T08:00:00Z",
+const contratistaSinGafete: FilaActiva = {
+  ...contratistaLocal,
+  registro_id: 9,
+  medio_ingreso: "Caminando",
   gafete_numero: null,
   placa: null,
-  usuario_ingreso_nombre: "Op PC",
-  resultado_registrado: null,
-  resultado_acceso: null,
-  nivel_permanencia: "Normal",
 };
 
 const proveedorLocal: FilaProveedorActiva = {
-  origen: "local",
   id: 7,
   cedula: "2-0500-0600",
   nombre: "Ana Proveedora",
@@ -73,10 +60,8 @@ const proveedorLocal: FilaProveedorActiva = {
   usuario_ingreso_nombre: "Guarda 3",
 };
 
-const proveedorRemoto: FilaProveedorActiva = {
-  origen: "remoto",
-  uuid_remoto: "uuid-p",
-  id: null,
+const proveedorConPlaca: FilaProveedorActiva = {
+  id: 8,
   cedula: "2-0500-0601",
   nombre: "Luis Proveedor",
   empresa_nombre: "Distribuidora Sol",
@@ -87,7 +72,6 @@ const proveedorRemoto: FilaProveedorActiva = {
 };
 
 const correoLocal: FilaCorreoActiva = {
-  origen: "local",
   id: 7,
   cedula: "3-0111-0222",
   nombre: "Visita Correo",
@@ -98,27 +82,13 @@ const correoLocal: FilaCorreoActiva = {
   usuario_ingreso_nombre: "Guarda 1",
 };
 
-const correoRemoto: FilaCorreoActiva = { ...correoLocal, origen: "remoto", uuid_remoto: "uuid-m", id: null };
-
 const kofLocal: FilaGafeteProvisionalActiva = {
-  origen: "local",
   id: 7,
   encargado_nombre: "Encargado KOF",
   encargado_codigo_empleado: "55012",
   gafete_numero: 41,
   fecha_hora_entrega: "2027-03-08T15:00:00Z",
   usuario_entrega_nombre: "Guarda 2",
-};
-
-const kofRemoto: FilaGafeteProvisionalActiva = {
-  origen: "remoto",
-  uuid_remoto: "uuid-k",
-  id: null,
-  encargado_nombre: "Encargado Remoto",
-  encargado_codigo_empleado: "55013",
-  gafete_numero: 42,
-  fecha_hora_entrega: "2027-03-08T15:30:00Z",
-  usuario_entrega_nombre: "Guarda 3",
 };
 
 describe("activoDesdeContratista", () => {
@@ -136,12 +106,9 @@ describe("activoDesdeContratista", () => {
     });
   });
 
-  it("una fila remota vieja, sin tipo ni medio, queda con guion y sin gafete", () => {
-    expect(activoDesdeContratista(contratistaRemoto)).toMatchObject({
-      cedula: null,
-      detalle: null,
-      tipo: "—",
-      medio: "—",
+  it("sin gafete ni placa: caminando y sin número", () => {
+    expect(activoDesdeContratista(contratistaSinGafete)).toMatchObject({
+      medio: "CAMINANDO",
       gafete_numero: null,
     });
   });
@@ -159,7 +126,7 @@ describe("activoDesdeProveedor", () => {
   });
 
   it("con placa entró en vehículo (se ve la placa); sin placa, caminando", () => {
-    expect(activoDesdeProveedor(proveedorRemoto).medio).toBe("XYZ789");
+    expect(activoDesdeProveedor(proveedorConPlaca).medio).toBe("XYZ789");
     expect(activoDesdeProveedor(proveedorLocal).medio).toBe("CAMINANDO");
   });
 });
@@ -194,9 +161,9 @@ describe("activoDesdeKof", () => {
 });
 
 describe("clave", () => {
-  // Cada clase numera sus registros por su cuenta: el id local 7 existe en las
+  // Cada clase numera sus registros por su cuenta: el id 7 existe en las
   // cuatro. Si la clave no incluyera la clase, AG Grid las confundiría.
-  it("no se repite entre clases aunque el id local sea el mismo", () => {
+  it("no se repite entre clases aunque el id sea el mismo", () => {
     const claves = [
       activoDesdeContratista(contratistaLocal).clave,
       activoDesdeProveedor(proveedorLocal).clave,
@@ -206,15 +173,12 @@ describe("clave", () => {
     expect(new Set(claves).size).toBe(4);
   });
 
-  it("una fila local y una remota de la misma clase tampoco se confunden", () => {
-    expect(activoDesdeProveedor(proveedorLocal).clave).not.toBe(activoDesdeProveedor(proveedorRemoto).clave);
-  });
 });
 
 describe("cerrarActivo", () => {
   beforeEach(() => invocar.mockClear());
 
-  it("cada clase local se cierra por su propio comando", async () => {
+  it("cada clase se cierra por su propio comando", async () => {
     await cerrarActivo(activoDesdeContratista(contratistaLocal));
     await cerrarActivo(activoDesdeProveedor(proveedorLocal));
     await cerrarActivo(activoDesdeCorreo(correoLocal));
@@ -226,27 +190,14 @@ describe("cerrarActivo", () => {
       "registrar_salida_correo",
       "registrar_devolucion_gafete_provisional",
     ]);
-    // Los cuatro con el id local 7, no el de otra clase.
+    // Los cuatro con el id 7, no el de otra clase.
     expect(invocar.mock.calls.every(([, args]) => (args as { id: number }).id === 7)).toBe(true);
   });
 
-  it("lo abierto por el otro dispositivo se cierra contra la nube, con su uuid", async () => {
-    await cerrarActivo(activoDesdeContratista({ ...contratistaRemoto }));
-    await cerrarActivo(activoDesdeProveedor(proveedorRemoto));
-    await cerrarActivo(activoDesdeCorreo(correoRemoto));
-    await cerrarActivo(activoDesdeKof(kofRemoto));
-
-    expect(invocar.mock.calls).toEqual([
-      ["cerrar_ingreso_remoto", { uuid: "uuid-c" }],
-      ["cerrar_ingreso_proveedor_remoto", { uuid: "uuid-p" }],
-      ["cerrar_ingreso_correo_remoto", { uuid: "uuid-m" }],
-      ["cerrar_prestamo_gafete_provisional_remoto", { uuid: "uuid-k" }],
-    ]);
-  });
 });
 
 describe("cerrarActivos", () => {
-  const otroContratistaLocal: FilaActiva = { ...contratistaLocal, registro_id: 8 } as FilaActiva;
+  const otroContratista: FilaActiva = { ...contratistaLocal, registro_id: 8 };
 
   /** Cada comando contesta lo que diga `respuestas`; los demás, vacío. */
   function responder(respuestas: Record<string, unknown | (() => never)>) {
@@ -257,36 +208,31 @@ describe("cerrarActivos", () => {
     });
   }
 
-  const sinRechazos = (locales: number[], remotos: string[]) => ({
-    locales: { cerrados: locales, rechazados: [] },
-    remotos: { cerrados: remotos, rechazados: [] },
-  });
+  const sinRechazos = (cerrados: number[]) => ({ cerrados, rechazados: [] });
 
-  let avisosDeSincronizacion = 0;
+  let avisosDeCambio = 0;
   const contarAviso = () => {
-    avisosDeSincronizacion += 1;
+    avisosDeCambio += 1;
   };
   beforeEach(() => {
     invocar.mockReset();
-    avisosDeSincronizacion = 0;
-    window.addEventListener(EVENTO_CAMBIO_LOCAL_NUBE, contarAviso);
+    avisosDeCambio = 0;
+    window.addEventListener(EVENTO_CAMBIO_LOCAL, contarAviso);
   });
-  afterEach(() => window.removeEventListener(EVENTO_CAMBIO_LOCAL_NUBE, contarAviso));
+  afterEach(() => window.removeEventListener(EVENTO_CAMBIO_LOCAL, contarAviso));
 
-  it("los contratistas, locales y remotos, van en una sola llamada y un solo aviso", async () => {
-    responder({ registrar_salidas_contratistas: sinRechazos([7, 8], ["uuid-c"]) });
+  it("los contratistas van en una sola llamada y un solo aviso", async () => {
+    responder({ registrar_salidas_contratistas: sinRechazos([7, 9, 8]) });
     const activos = [
       activoDesdeContratista(contratistaLocal),
-      activoDesdeContratista(contratistaRemoto),
-      activoDesdeContratista(otroContratistaLocal),
+      activoDesdeContratista(contratistaSinGafete),
+      activoDesdeContratista(otroContratista),
     ];
 
     const resultado = await cerrarActivos(activos);
 
-    expect(invocar.mock.calls).toEqual([
-      ["registrar_salidas_contratistas", { locales: [7, 8], remotos: ["uuid-c"] }],
-    ]);
-    expect(avisosDeSincronizacion).toBe(1);
+    expect(invocar.mock.calls).toEqual([["registrar_salidas_contratistas", { ids: [7, 9, 8] }]]);
+    expect(avisosDeCambio).toBe(1);
     expect(resultado.cerrados).toEqual(activos);
     expect(resultado.rechazados).toEqual([]);
   });
@@ -294,35 +240,38 @@ describe("cerrarActivos", () => {
   it("lo que el núcleo rechaza vuelve con su motivo y lo demás se cierra", async () => {
     responder({
       registrar_salidas_contratistas: {
-        locales: { cerrados: [7], rechazados: [{ id: 8, mensaje: "El ingreso ya no está activo" }] },
-        remotos: { cerrados: [], rechazados: [{ uuid: "uuid-c", mensaje: "Sin conexión" }] },
+        cerrados: [7],
+        rechazados: [
+          { id: 8, mensaje: "El ingreso ya no está activo" },
+          { id: 9, mensaje: "Otro motivo" },
+        ],
       },
     });
     const a = activoDesdeContratista(contratistaLocal);
-    const b = activoDesdeContratista(otroContratistaLocal);
-    const c = activoDesdeContratista(contratistaRemoto);
+    const b = activoDesdeContratista(otroContratista);
+    const c = activoDesdeContratista(contratistaSinGafete);
 
     const resultado = await cerrarActivos([a, b, c]);
 
     expect(resultado.cerrados).toEqual([a]);
     expect(resultado.rechazados).toEqual([
       { activo: b, mensaje: "El ingreso ya no está activo" },
-      { activo: c, mensaje: "Sin conexión" },
+      { activo: c, mensaje: "Otro motivo" },
     ]);
-    expect(avisosDeSincronizacion).toBe(1);
+    expect(avisosDeCambio).toBe(1);
   });
 
-  it("si no se cerró ninguno no se avisa a la nube", async () => {
+  it("si no se cerró ninguno no se avisa del cambio", async () => {
     responder({
       registrar_salidas_contratistas: {
-        locales: { cerrados: [], rechazados: [{ id: 7, mensaje: "ya no está activo" }] },
-        remotos: { cerrados: [], rechazados: [] },
+        cerrados: [],
+        rechazados: [{ id: 7, mensaje: "ya no está activo" }],
       },
     });
 
     await cerrarActivos([activoDesdeContratista(contratistaLocal)]);
 
-    expect(avisosDeSincronizacion).toBe(0);
+    expect(avisosDeCambio).toBe(0);
   });
 
   it("si el comando falla entero (reloj, sesión) nada se da por cerrado y no lanza", async () => {
@@ -332,7 +281,7 @@ describe("cerrarActivos", () => {
       },
     });
     const a = activoDesdeContratista(contratistaLocal);
-    const c = activoDesdeContratista(contratistaRemoto);
+    const c = activoDesdeContratista(contratistaSinGafete);
 
     const resultado = await cerrarActivos([a, c]);
 
@@ -341,11 +290,11 @@ describe("cerrarActivos", () => {
       "Revise la fecha y hora del equipo antes de continuar",
       "Revise la fecha y hora del equipo antes de continuar",
     ]);
-    expect(avisosDeSincronizacion).toBe(0);
+    expect(avisosDeCambio).toBe(0);
   });
 
   it("un contratista que el núcleo no nombró no se da por cerrado", async () => {
-    responder({ registrar_salidas_contratistas: sinRechazos([], []) });
+    responder({ registrar_salidas_contratistas: sinRechazos([]) });
 
     const resultado = await cerrarActivos([activoDesdeContratista(contratistaLocal)]);
 
@@ -366,7 +315,7 @@ describe("cerrarActivos", () => {
 
   it("las otras clases siguen una por una y un fallo no frena a las demás", async () => {
     responder({
-      registrar_salidas_contratistas: sinRechazos([7], []),
+      registrar_salidas_contratistas: sinRechazos([7]),
       registrar_salida_proveedor: () => {
         throw "El ingreso ya no está activo";
       },
@@ -396,7 +345,7 @@ describe("cerrarActivos", () => {
 describe("listarActivosUnificados", () => {
   beforeEach(() => invocar.mockReset());
 
-  it("junta las cuatro clases, local y remoto, y suma el total", async () => {
+  it("junta las cuatro clases y suma el total", async () => {
     const respuestas: Record<string, unknown> = {
       listar_ingresos_activos: {
         items: [
@@ -420,7 +369,6 @@ describe("listarActivosUnificados", () => {
         // El núcleo puede recortar la lista: el total manda en el contador.
         total: 5,
       },
-      listar_ingresos_remotos: [],
       listar_proveedores_activos: [
         {
           id: 7,
@@ -433,31 +381,8 @@ describe("listarActivosUnificados", () => {
           usuario_ingreso_nombre: "Guarda 3",
         },
       ],
-      listar_ingresos_proveedor_remotos: [],
-      listar_correos_activos: [],
-      listar_ingresos_correo_remotos: [
-        {
-          uuid: "uuid-m",
-          cedula: "3-0111-0222",
-          nombre: "Visita Correo",
-          motivo: "Entrevista",
-          placa: null,
-          gafete_numero: 31,
-          hora_entrada: "2027-03-08T14:00:00Z",
-          usuario_entrada_nombre: "Guarda 1",
-        },
-      ],
-      listar_gafetes_provisionales_activos: [],
-      listar_prestamos_gafete_provisional_remotos: [
-        {
-          uuid: "uuid-k",
-          encargado_nombre: "Encargado Remoto",
-          encargado_codigo_empleado: "55013",
-          gafete_numero: 42,
-          hora_entrega: "2027-03-08T15:30:00Z",
-          usuario_entrega_nombre: "Guarda 3",
-        },
-      ],
+      listar_correos_activos: [correoLocal],
+      listar_gafetes_provisionales_activos: [kofLocal],
     };
     invocar.mockImplementation(((comando: string) => Promise.resolve(respuestas[comando] ?? [])) as typeof invoke);
 
@@ -485,25 +410,25 @@ describe("tenedores de un gafete (los contesta el núcleo)", () => {
     nombre: "Marlon Quesada",
     detalle: "Constructora del Valle",
   };
-  const tenedorProveedorRemoto: TenedorGafete = {
+  const tenedorProveedor: TenedorGafete = {
     clase: "proveedor",
-    origen: { tipo: "remoto", uuid: "uuid-p" },
+    origen: { tipo: "local", id: 8 },
     nombre: "Luis Proveedor",
     detalle: "Distribuidora Sol",
   };
 
   it("la clave de un tenedor es la que ya tiene el activo en la tabla", () => {
     expect(claveDeTenedor(tenedorContratista)).toBe(activoDesdeContratista(contratistaLocal).clave);
-    expect(claveDeTenedor(tenedorProveedorRemoto)).toBe(activoDesdeProveedor(proveedorRemoto).clave);
+    expect(claveDeTenedor(tenedorProveedor)).toBe(activoDesdeProveedor(proveedorConPlaca).clave);
   });
 
   it("cruza los tenedores con las filas cargadas, en el orden en que contestó el núcleo", () => {
     const contratista = activoDesdeContratista(contratistaLocal);
-    const proveedor = activoDesdeProveedor(proveedorRemoto);
+    const proveedor = activoDesdeProveedor(proveedorConPlaca);
     const otro = activoDesdeProveedor(proveedorLocal);
 
     expect(
-      activosDeTenedores([otro, proveedor, contratista], [tenedorContratista, tenedorProveedorRemoto]),
+      activosDeTenedores([otro, proveedor, contratista], [tenedorContratista, tenedorProveedor]),
     ).toEqual([contratista, proveedor]);
   });
 

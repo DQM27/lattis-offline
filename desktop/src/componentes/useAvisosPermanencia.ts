@@ -20,7 +20,7 @@ export function cambiaronNiveles(antes: AvisosPermanencia, ahora: AvisosPermanen
 /**
  * Cuánta gente lleva demasiado adentro, según el núcleo
  * (`domain::permanencia`): lo pregunta al abrir, cada vez que cambia
- * `recargar` (un ingreso o una salida, una sincronización) y cada minuto. La
+ * `recargar` (un ingreso o una salida) y cada minuto. La
  * interfaz no calcula nada: guarda lo que el núcleo contesta. Un error al
  * preguntar no se muestra (es un dato informativo): se queda lo último.
  *
@@ -28,7 +28,7 @@ export function cambiaronNiveles(antes: AvisosPermanencia, ahora: AvisosPermanen
  * típicamente porque alguien cruzó un umbral con el reloj. El color de las
  * filas de Activos sale de los datos de la grilla, que sólo cambian al
  * recargar: sin este aviso, el contador decía "1 crítico" y la fila seguía
- * sin resaltar hasta la siguiente sincronización (auditoría 2026-11-13).
+ * sin resaltar hasta la siguiente recarga (auditoría 2026-11-13).
  */
 export function useAvisosPermanencia(
   recargar: unknown,
@@ -44,7 +44,7 @@ export function useAvisosPermanencia(
   useEffect(() => {
     let vigente = true;
     // `porReloj`: sólo un cambio que encontró la pregunta de cada minuto
-    // avisa. Si cambió por una recarga (una salida, una sincronización), los
+    // avisa. Si cambió por una recarga (una salida), los
     // datos de la grilla ya son nuevos: avisar recargaría dos veces.
     const preguntar = (porReloj: boolean) => {
       avisosPermanencia()
