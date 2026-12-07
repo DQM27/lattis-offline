@@ -26,16 +26,13 @@ jobs:
       matrix:
         include:
           # La raíz necesita "nube" para no dejar afuera del reporte todo
-          # `src/nube/` (reqwest, jsonwebtoken); desktop y mobile ya traen
+          # `src/nube/` (reqwest, jsonwebtoken); desktop ya trae
           # "nube" fijo en su propia dependencia a `control_acceso`.
           - crate: raíz
             directorio: .
             argumentos: "--features nube"
           - crate: desktop
             directorio: desktop/src-tauri
-            argumentos: ""
-          - crate: mobile
-            directorio: mobile/rust-core
             argumentos: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

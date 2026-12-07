@@ -15,7 +15,6 @@
 # (fija las versiones con las que se genera el paquete WebAssembly).
 /reglas/target/
 /reglas/Cargo.lock
-/reglas/wasm/target/
 
 # Experimentos: cancha de pruebas, no código de producción — el que se usa de
 # verdad vive integrado en el proyecto (ver desktop/src-tauri, núcleo raíz).

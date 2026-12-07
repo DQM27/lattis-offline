@@ -20,8 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Cubre web/, web-visitas/ y las Edge Functions de Supabase
-        # (Deno/TypeScript). El nucleo Rust no esta soportado como
+        # Cubre el frontend del escritorio (desktop/src, TypeScript).
+        # El nucleo Rust no esta soportado como
         # lenguaje estable de CodeQL para este flujo; clippy + cargo-audit
         # ya lo cubren (ver docs/pendientes.md).
         language: ["javascript-typescript"]

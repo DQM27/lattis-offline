@@ -59,22 +59,10 @@ ${declaraciones(d.temas[nombre])}
 }`).join('\n')}
 `;
 salidas.set('desktop/src/tokyo.css', cssTemasApp);
-salidas.set('web/src/tokyo.css', cssTemasApp);
 salidas.set('design/paleta.js', `// ${aviso}\nwindow.Brisas = ${JSON.stringify(d, null, 2)};\n`);
 salidas.set('desktop/src/diseno.css', css);
 salidas.set('desktop/src/controles.css', leer('design/controles.css'));
-salidas.set('web/src/diseno.css', css);
-salidas.set('web/src/controles.css', leer('design/controles.css'));
-// La web de visitas (anfitriones) usa el mismo sistema que el panel desde
-// 2026-10-05: misma familia visual, un solo lugar para cambiar un color.
-salidas.set('web-visitas/src/diseno.css', css);
-salidas.set('web-visitas/src/controles.css', leer('design/controles.css'));
 salidas.set('design/brisas.css', css + '\n' + cssTemasApp + '\n' + leer('design/controles.css'));
-
-// Android/mobile YA NO sale de acá (2026-09-15) -- tiene su propia identidad
-// visual (estilo "Kash": acento verde-azulado, fondo lavanda, esquinas más
-// redondeadas), a pedido explícito y a propósito distinta de desktop/web.
-// Ver `mobile/android/.../DisenoMovil.kt`, que ahora se edita a mano.
 
 let errores = 0;
 for (const [ruta, contenido] of salidas) {

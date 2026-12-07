@@ -20,8 +20,7 @@ nube = ["dep:reqwest", "dep:serde_json", "dep:jsonwebtoken", "dep:p256", "dep:sh
 cifrado-secreto-dispositivo = ["dep:machine-uid", "dep:windows"]
 
 [dependencies]
-# Reglas de negocio puras, compartidas con el panel web y las Edge Functions
-# (`reglas/`, compiladas a WebAssembly en `reglas/wasm`).
+# Reglas de negocio puras (`reglas/`): sin base de datos, sin red.
 control_acceso_reglas = { path = "reglas" }
 chrono = "0.4.45"
 chrono-tz = "0.10.4"

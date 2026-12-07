@@ -3,13 +3,12 @@ name = "control_acceso_reglas"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Reglas de negocio puras de Control Acceso, compartidas por el núcleo, el panel web y las Edge Functions"
+description = "Reglas de negocio puras de Control Acceso, usadas por el núcleo"
 license = "MIT"
 publish = false
 
 # Reglas puras: sin base de datos, sin red, sin reloj del sistema. Sólo
-# `chrono` (fechas, sin la zona horaria del sistema) y `thiserror`. Así el
-# mismo código compila para escritorio, Android y WebAssembly (`reglas/wasm`).
+# `chrono` (fechas, sin la zona horaria del sistema) y `thiserror`.
 
 [features]
 default = []
