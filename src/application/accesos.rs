@@ -14,13 +14,23 @@ use crate::domain::resultado_acceso::ResultadoAcceso;
 use crate::services::autenticacion_service::UsuarioSesion;
 use crate::services::error::RegistroIngresoServiceError;
 use crate::services::registro_ingreso_service::{
-    ListaIngresosActivosResumen, PreparacionIngreso, RegistroIngresoConsultaService,
-    RegistroIngresoService, ResultadoRegistroEntrada,
+    BloqueoIngreso, ListaIngresosActivosResumen, PreparacionIngreso,
+    RegistroIngresoConsultaService, RegistroIngresoService, ResultadoRegistroEntrada,
 };
 use crate::tiempo::{fecha_costa_rica, parsear_utc};
 
 use super::AppCore;
 use super::unidad_de_trabajo::en_savepoint;
+
+/// Por qué no se registró un ingreso de contratista (ver
+/// [`AppCore::registrar_ingreso_con_reglas`]).
+#[derive(Debug, thiserror::Error)]
+pub enum IngresoError {
+    #[error(transparent)]
+    Servicio(#[from] RegistroIngresoServiceError),
+    #[error("ingreso bloqueado: {0:?}")]
+    Bloqueado(BloqueoIngreso),
+}
 
 /// Lo que la barra de estado muestra sobre la gente que lleva demasiado
 /// adentro (ver `domain::permanencia`): los conteos y los textos ya redactados.
@@ -85,6 +95,25 @@ impl AppCore {
                 .map(|fecha| crate::mensajes::mensaje_vencimiento_praind(fecha, hoy));
         }
         Ok(preparacion)
+    }
+
+    /// Ingreso de contratista con todas sus reglas: primero las de la vista
+    /// previa (`preparar_ingreso`, ver `PreparacionIngreso::bloqueo`: acceso,
+    /// PRAIND, empresa activa, ingreso ya abierto) y después la escritura
+    /// (`registrar_ingreso`, que valida placa y gafete dentro de su
+    /// transacción). Es lo que llama la pantalla al registrar.
+    pub fn registrar_ingreso_con_reglas(
+        &self,
+        actor: &UsuarioSesion,
+        contratista_id: i64,
+        medio: crate::models::medio_ingreso::MedioIngreso,
+        gafete: Option<i64>,
+        placa: Option<String>,
+    ) -> Result<ResultadoRegistroEntrada, IngresoError> {
+        if let Some(bloqueo) = self.preparar_ingreso(contratista_id)?.bloqueo() {
+            return Err(IngresoError::Bloqueado(bloqueo));
+        }
+        Ok(self.registrar_ingreso(actor, contratista_id, medio, gafete, placa)?)
     }
 
     pub fn registrar_ingreso(

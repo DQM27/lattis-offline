@@ -5,9 +5,8 @@ use std::time::Duration;
 use control_acceso::application::AppCore;
 use control_acceso::database::connection::ruta_base_datos;
 use control_acceso::instancia::InstanciaGuard;
-use control_acceso::nube::{FirmanteArchivo, FirmanteDispositivo};
-use control_acceso::tiempo::RelojCorregido;
-use tauri::{Emitter, Manager};
+use control_acceso::tiempo::RelojSistema;
+use tauri::Manager;
 use zeroize::Zeroizing;
 
 #[cfg(windows)]
@@ -17,160 +16,8 @@ mod dto;
 mod errores;
 mod estado;
 mod pdf;
-#[cfg(windows)]
-mod recuperacion_local;
-mod sincronizacion_auto;
-mod telemetria;
 
 use estado::GuiState;
-
-/// Cada cuánto reintenta la sincronización automática mientras la app sigue
-/// abierta. Realtime dispara sincronizaciones bajo demanda, pero este pulso
-/// queda como respaldo cuando el socket no está conectado o se pierde un
-/// evento. Cada pulso son ~15 peticiones REST a Supabase aunque no haya
-/// cambios (cada una escribe una línea de log), así que no conviene bajarlo
-/// de acá sin necesidad: a 2 min el plan Free superó su cuota de Log
-/// Ingestion.
-const INTERVALO_SINCRONIZACION_AUTOMATICA: Duration = Duration::from_secs(5 * 60);
-/// Antes del primer intento, para no competir con el arranque de la ventana.
-const ESPERA_INICIAL_SINCRONIZACION: Duration = Duration::from_secs(10);
-
-/// Sincronización con la nube en segundo plano, sin que nadie tenga que
-/// apretar "Sincronizar ahora". Silencioso en todo lo que no sea un envío
-/// exitoso: sin sesión activa, sesión sin permiso (`Operacion::GestionarNube`
-/// es exclusivo de Root), o un equipo todavía sin vincular
-/// no son errores acá, son estados normales antes/entre sesiones -- no hay
-/// consola donde mostrar nada, y no tiene sentido interrumpir a un
-/// Administrador u Operador con un fallo de una función que ni les
-/// corresponde. Un error de red real tampoco se anuncia: se reintenta solo
-/// en la próxima vuelta.
-/// Adelanta la descarga del catálogo (usuarios/contratistas/empresas/gafetes)
-/// durante el splash (ver `configurar_cierre_de_splash`), en vez de esperar
-/// a que se dispare desde `comandos::autenticacion::login` -- ahí sólo corre
-/// en el caso raro de "usuario reactivado en otro dispositivo, todavía
-/// marcado inactivo acá", con hasta `ESPERA_MAXIMA_SYNC_LOGIN` (5s) de
-/// espera. Si el catálogo ya está fresco por este adelanto, ese reintento en
-/// general ni hace falta.
-///
-/// Sin timeout propio a propósito: corre en paralelo al cierre del splash
-/// (camino normal o red de seguridad, cualquiera que sea) y, si tarda más
-/// que eso, sigue en segundo plano sin afectar ni el cierre del splash ni el
-/// login -- éste sigue teniendo su propio reintento como red de seguridad.
-/// Silencioso en el error (sin sesión ni pantalla donde mostrar nada a esta
-/// altura) -- mismo criterio que `iniciar_sincronizacion_automatica`.
-fn precargar_catalogo_durante_splash(app: tauri::AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        let resultado = tauri::async_runtime::spawn_blocking(move || {
-            comandos::autenticacion::refrescar_catalogo_sin_sesion(&app.state::<GuiState>())
-        })
-        .await;
-        if let Ok(Err(error)) = resultado {
-            log::warn!("no se pudo adelantar el catálogo durante el splash: {error}");
-        }
-    });
-}
-
-fn iniciar_sincronizacion_automatica(app: tauri::AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(ESPERA_INICIAL_SINCRONIZACION).await;
-        // La primera vuelta es la sincronización de arranque: reconcilia los
-        // historiales con el traslape largo (ver
-        // `nube::AlcanceSincronizacion::arranque`). El pulso de después sólo
-        // pide lo que cambió.
-        let mut alcance = control_acceso::nube::AlcanceSincronizacion::arranque();
-        let mut reportes = sincronizacion_auto::ReportesLimitados::nuevo();
-        loop {
-            // Sin sesión no hay nada que sincronizar (la nube se consulta con
-            // el usuario de la sesión): ni se intenta ni se reporta. Es el
-            // estado normal de la PC en el login antes del turno o entre
-            // turnos. `alcance` queda como estaba, así que si el arranque
-            // todavía no pudo correr, corre apenas haya sesión.
-            if app.state::<GuiState>().sesion_activa().is_err() {
-                tokio::time::sleep(INTERVALO_SINCRONIZACION_AUTOMATICA).await;
-                continue;
-            }
-            let manejador = app.clone();
-            let inicio = std::time::Instant::now();
-            let es_arranque = alcance == control_acceso::nube::AlcanceSincronizacion::arranque();
-            let tarea = tauri::async_runtime::spawn_blocking(move || {
-                let estado = manejador.state::<GuiState>();
-                let resultado =
-                    comandos::nube::ejecutar_sincronizacion_con_alcance(&estado, alcance);
-                // Después de sincronizar, que es cuando se renueva el ancla.
-                let reloj = telemetria::permite("reloj").then(|| estado.core().estado_reloj());
-                (resultado, reloj)
-            })
-            .await;
-            let (resultado, reloj) = match tarea {
-                Ok((resultado, reloj)) => (Ok(resultado), reloj),
-                Err(error) => (Err(error), None),
-            };
-            if telemetria::permite("sincronizacion_auto") {
-                telemetria::evento(
-                    "sincronizacion_auto",
-                    serde_json::json!({
-                        "ms": inicio.elapsed().as_millis(),
-                        "arranque": es_arranque,
-                        "resultado": match &resultado {
-                            Ok(Ok(_)) => "ok",
-                            Ok(Err(_)) => "error",
-                            Err(_) => "tarea_fallida",
-                        },
-                    }),
-                );
-            }
-            if let Some(reloj) = reloj {
-                telemetria::evento(
-                    "reloj",
-                    serde_json::json!({
-                        "confiable": reloj.confiable,
-                        "margen_ms": reloj.margen_ms,
-                        "diferencia_equipo_ms": reloj.diferencia_equipo_ms,
-                        "ancla_hace_ms": reloj.ancla_hace_ms,
-                    }),
-                );
-            }
-            // Si el arranque falló (sin sesión todavía, sin red), se vuelve a
-            // intentar como arranque en la próxima vuelta.
-            if matches!(resultado, Ok(Ok(_))) {
-                alcance = control_acceso::nube::AlcanceSincronizacion::completo();
-            }
-
-            // Antes los dos casos de error acá quedaban en silencio total --
-            // ni el usuario los veía (es automático, sin botón que falle a
-            // la vista) ni quedaba ningún rastro (ver
-            // docs/auditorias/plan-qa-buenas-practicas-2026-09-17.md,
-            // "Observabilidad"/"nada de fallos silenciosos"). Corre después
-            // de `configurar_plugins_condicionales`, así que el archivo de
-            // log ya está activo acá.
-            match resultado {
-                Ok(Ok(resumen)) => {
-                    let _ = app.emit("nube://sincronizado", resumen);
-                }
-                Ok(Err(error)) => {
-                    log::warn!("sincronización automática falló: {error}");
-                    // Sin red, sin vincular o suspendido quedan sólo en el
-                    // registro local; lo inesperado va al registro de
-                    // errores, una vez por hora como máximo por mensaje (ver
-                    // `sincronizacion_auto`).
-                    if !sincronizacion_auto::es_fallo_esperado(&error)
-                        && reportes.debe_reportar(&error, std::time::Instant::now())
-                    {
-                        errores::reportar(&format!("sincronización automática falló: {error}"));
-                    }
-                }
-                Err(error) => {
-                    log::error!("tarea de sincronización automática no pudo ejecutarse: {error}");
-                    errores::reportar(&format!(
-                        "tarea de sincronización automática no pudo ejecutarse: {error}"
-                    ));
-                }
-            }
-
-            tokio::time::sleep(INTERVALO_SINCRONIZACION_AUTOMATICA).await;
-        }
-    });
-}
 
 /// Deja rastro de un fallo fatal de arranque en un archivo propio, sin
 /// depender de `tauri_plugin_log` -- a esta altura todavía no existe
@@ -214,8 +61,6 @@ fn registrar_fallo_fatal_en_archivo(mensaje: &str) {
 fn mostrar_error_fatal_y_salir(mensaje: &str) -> ! {
     #[cfg(windows)]
     registrar_fallo_fatal_en_archivo(mensaje);
-    // Queda en disco y sale en el próximo arranque.
-    errores::reportar(mensaje);
 
     #[cfg(windows)]
     {
@@ -233,8 +78,7 @@ fn mostrar_error_fatal_y_salir(mensaje: &str) -> ! {
     std::process::exit(1)
 }
 
-/// Resuelve la clave y abre `AppCore` una vez -- sin recuperación, eso vive
-/// en `abrir_nucleo_con_recuperacion`. Unifica el error de `resolver_clave`
+/// Resuelve la clave y abre `AppCore`. Unifica el error de `resolver_clave`
 /// (`ErrorClaveBaseDatos`) y el de `abrir_con_reloj_cifrado`
 /// (`BootstrapError`) a `String` porque a quien llama sólo le interesa
 /// mostrarlo/reintentar, no distinguir de cuál de los dos vino.
@@ -245,122 +89,25 @@ fn intentar_abrir_nucleo(
 ) -> Result<(Zeroizing<[u8; 32]>, AppCore), String> {
     let clave = clave_cifrado::resolver_clave(directorio_credenciales, ruta_base_datos)
         .map_err(|error| error.to_string())?;
-    // `RelojCorregido`, no `RelojSistema`: en equipos cuyo reloj de Windows
-    // no se puede corregir (visto en producción, ~11 min adelantado y sin
-    // sincronizar), cada autenticación contra la nube mide el desfase real
-    // contra el receptor y lo aplica acá -- ver
-    // `application::nube::AppCore::actualizar_desfase_reloj`. Sin nube
-    // configurada nunca se mide nada y este reloj se comporta igual que
-    // `RelojSistema`.
-    let core = AppCore::abrir_con_reloj_cifrado(
-        ruta_base_datos,
-        &clave,
-        Arc::new(RelojCorregido::nuevo()),
-    )
-    .map_err(|error| error.to_string())?;
+    // Sin servidor contra el cual comparar, la hora es la de Windows.
+    let core = AppCore::abrir_con_reloj_cifrado(ruta_base_datos, &clave, Arc::new(RelojSistema))
+        .map_err(|error| error.to_string())?;
     Ok((clave, core))
 }
 
-/// Diálogo nativo Sí/No: ofrece reconstruir el sitio desde la nube tras un
-/// fallo real de apertura (ver `intentar_abrir_nucleo`). No expone el error
-/// técnico crudo -- mismo criterio que `mensajes::mensaje_*`, eso ya quedó
-/// en el log y en el registro de errores (`abrir_nucleo_con_recuperacion`).
-#[cfg(windows)]
-fn confirmar_reconstruccion_desde_nube() -> bool {
-    let resultado = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Warning)
-        .set_title("Control de Acceso — Base de datos dañada")
-        .set_description(
-            "No se pudo abrir la base de datos local de este sitio (posible corrupción).\n\n\
-             ¿Reconstruirla desde la nube?\n\n\
-             Se va a perder, de forma permanente, el historial de auditoría y de \
-             incidentes de gafetes de ESTE dispositivo, y cualquier operación \
-             reciente que todavía no se hubiera subido. Todo lo demás \
-             (contratistas, ingresos, gafetes, rutas, préstamos, etc.) se vuelve \
-             a bajar solo, sin pasos adicionales.\n\n\
-             Se guarda una copia del archivo dañado por si se puede rescatar más \
-             adelante.",
-        )
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show();
-    resultado == rfd::MessageDialogResult::Yes
-}
-
-/// En cualquier plataforma sin este diálogo (no debería alcanzarse -- la
-/// app es Windows-only, ver el resto de este archivo), la respuesta segura
-/// por defecto es no destruir nada.
-#[cfg(not(windows))]
-fn confirmar_reconstruccion_desde_nube() -> bool {
-    false
-}
-
-/// Envoltorio de `intentar_abrir_nucleo` con un único reintento tras
-/// ofrecer reconstruir desde la nube -- ver
-/// `docs/recuperacion-sitio-local.md`. Separada de `preparar_nucleo` por el
-/// mismo motivo que el resto de las funciones de esta sección (tope de
-/// líneas de Clippy).
-fn abrir_nucleo_con_recuperacion(
+/// Abre el núcleo o termina con el error a la vista. Sin nube no hay de dónde
+/// reconstruir: un archivo que no abre se deja intacto, tal cual está, para
+/// recuperarlo desde un respaldo; la app nunca lo reemplaza por una base vacía.
+fn abrir_nucleo(
     directorio_credenciales: &Path,
     ruta_base_datos: &Path,
 ) -> (Zeroizing<[u8; 32]>, AppCore) {
-    #[cfg(not(windows))]
-    {
-        intentar_abrir_nucleo(directorio_credenciales, ruta_base_datos)
-            .unwrap_or_else(|error| mostrar_error_fatal_y_salir(&error))
-    }
-    #[cfg(windows)]
-    {
-        let error_original = match intentar_abrir_nucleo(directorio_credenciales, ruta_base_datos) {
-            Ok(resultado) => return resultado,
-            Err(error) => error,
-        };
-        log::error!("no se pudo abrir la base de datos local: {error_original}");
-        errores::reportar(&format!(
-            "no se pudo abrir la base de datos local: {error_original}"
-        ));
-        if !confirmar_reconstruccion_desde_nube() {
-            mostrar_error_fatal_y_salir(&error_original);
-        }
-        if let Err(error) = recuperacion_local::poner_en_cuarentena_y_reiniciar(
-            ruta_base_datos,
-            directorio_credenciales,
-        ) {
-            mostrar_error_fatal_y_salir(&format!(
-                "No se pudo preparar el sitio para reconstruirlo: {error}"
-            ));
-        }
-        intentar_abrir_nucleo(directorio_credenciales, ruta_base_datos).unwrap_or_else(|error| {
-            mostrar_error_fatal_y_salir(&format!(
-                "Tampoco se pudo crear una base nueva tras reconstruir: {error}"
-            ))
-        })
-    }
-}
-
-/// Abre el núcleo y, si la base es de una unidad anterior (el equipo se
-/// reconectó en otra unidad, ver `AppCore::base_por_descartar`), la borra y
-/// abre una nueva con la misma clave de cifrado. La pantalla de arranque baja
-/// después la base de la unidad nueva con la clave del equipo, sin pedir
-/// código (`comandos::nube::preparar_equipo_vinculado`). Se borra antes de
-/// que nada más la abra: en Windows no se borra un archivo abierto.
-fn abrir_sin_base_descartada(
-    directorio_credenciales: &Path,
-    ruta_base_datos: &Path,
-) -> (Zeroizing<[u8; 32]>, AppCore) {
-    let (clave, core) = abrir_nucleo_con_recuperacion(directorio_credenciales, ruta_base_datos);
-    if !core.base_por_descartar() {
-        return (clave, core);
-    }
-    log::info!("la base es de la unidad anterior: se borra y se empieza una nueva");
-    drop(core);
-    if let Err(error) =
-        control_acceso::database::connection::borrar_archivos_de_base(ruta_base_datos)
-    {
+    intentar_abrir_nucleo(directorio_credenciales, ruta_base_datos).unwrap_or_else(|error| {
+        log::error!("no se pudo abrir la base de datos local: {error}");
         mostrar_error_fatal_y_salir(&format!(
-            "No se pudo borrar la base de la unidad anterior: {error}"
-        ));
-    }
-    abrir_nucleo_con_recuperacion(directorio_credenciales, ruta_base_datos)
+            "No se pudo abrir la base de datos de este equipo. El archivo no se modificó.\n\n{error}"
+        ))
+    })
 }
 
 /// Cuánto espera la red de seguridad de `configurar_cierre_de_splash` antes
@@ -391,13 +138,7 @@ struct EstadoSplash {
 /// llamaron antes), la llama tanto el comando de abajo (camino normal) como
 /// la red de seguridad, cualquiera que llegue primero gana y el otro no hace
 /// nada dañino.
-fn cerrar_splash_y_mostrar_principal(app: &tauri::AppHandle, por: &str) {
-    if let Some(ms) = telemetria::ms_desde_inicio() {
-        telemetria::evento(
-            "arranque",
-            serde_json::json!({ "ms_hasta_ventana": ms, "por": por }),
-        );
-    }
+fn cerrar_splash_y_mostrar_principal(app: &tauri::AppHandle) {
     if let Some(splash) = app.get_webview_window("splashscreen") {
         let _ = splash.close();
     }
@@ -417,7 +158,7 @@ fn mostrar_ventana_principal(app: tauri::AppHandle) {
     app.state::<EstadoSplash>()
         .cerrado_por_frontend
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    cerrar_splash_y_mostrar_principal(&app, "frontend");
+    cerrar_splash_y_mostrar_principal(&app);
 }
 
 /// Arma el cierre del splash: el camino normal es el invoke de arriba desde
@@ -446,8 +187,7 @@ fn configurar_cierre_de_splash(app: &tauri::App) {
                 ESPERA_MAXIMA_SPLASH.as_secs()
             );
             log::warn!("{mensaje}");
-            errores::reportar(&mensaje);
-            cerrar_splash_y_mostrar_principal(&handle, "red_de_seguridad");
+            cerrar_splash_y_mostrar_principal(&handle);
         }
     });
     if let Some(principal) = app.get_webview_window("main") {
@@ -469,13 +209,7 @@ fn configurar_cierre_de_splash(app: &tauri::App) {
 /// separado de `run()` únicamente para mantenerla bajo el tope de líneas de
 /// Clippy (`too_many_lines`); sin lógica propia, es el mismo arranque que
 /// antes vivía inline.
-fn preparar_nucleo() -> (
-    PathBuf,
-    InstanciaGuard,
-    Zeroizing<[u8; 32]>,
-    AppCore,
-    Arc<dyn FirmanteDispositivo>,
-) {
+fn preparar_nucleo() -> (PathBuf, InstanciaGuard, Zeroizing<[u8; 32]>, AppCore) {
     let ruta_base_datos = ruta_base_datos().unwrap_or_else(|error| {
         mostrar_error_fatal_y_salir(&format!(
             "No se pudo resolver la ruta de la base de datos: {error}"
@@ -487,38 +221,19 @@ fn preparar_nucleo() -> (
              misma base de datos?): {error}"
         ))
     });
-    // Clave de SQLCipher: nunca hardcodeada ni derivada de un identificador
+    // Clave de la base: nunca hardcodeada ni derivada de un identificador
     // adivinable (Machine GUID, usuario, MAC...) -- 32 bytes aleatorios,
     // generados una sola vez y protegidos en disco con DPAPI (scope del
     // usuario actual de Windows). Ver `clave_cifrado.rs` para el porqué.
     //
-    // Deliberadamente NO vive en la misma carpeta que `control_acceso.db`
-    // (`directorio_base_datos`, `%LOCALAPPDATA%`) desde 2026-09-18: un
-    // evento que corrompe/borra esa carpeta se llevaba puesto tanto la
-    // clave de la base como la del dispositivo (ver
-    // `control_acceso::nube::credenciales::directorio_credenciales_roaming`
-    // y `docs/recuperacion-sitio-local.md`). `%APPDATA%` es un árbol
-    // separado.
-    let directorio_credenciales =
-        control_acceso::nube::credenciales::directorio_credenciales_roaming().unwrap_or_else(
-            || mostrar_error_fatal_y_salir("No se pudo resolver el directorio %APPDATA%"),
-        );
-    let (clave_base_datos, mut core) =
-        abrir_sin_base_descartada(&directorio_credenciales, &ruta_base_datos);
-    // Para que el receptor pueda aplicar `VERSION_MINIMA_ACEPTADA` en
-    // cualquier renovación de token, no sólo al activar el dispositivo --
-    // ver `AppCore::establecer_version_app` y
-    // docs/auditorias/plan-qa-buenas-practicas-2026-09-17.md, punto 9.
-    core.establecer_version_app(env!("CARGO_PKG_VERSION"));
-    // Identidad del equipo ante la nube: su propia clave, en esa misma
-    // carpeta (ver `control_acceso::nube::firmante`).
-    // Una sola instancia compartida por el núcleo y por `GuiState`: las dos
-    // cachés de token firman con la misma clave.
-    let firmante: Arc<dyn FirmanteDispositivo> =
-        Arc::new(FirmanteArchivo::en(&directorio_credenciales));
-    core.establecer_firmante_dispositivo(Arc::clone(&firmante));
-
-    (ruta_base_datos, instancia, clave_base_datos, core, firmante)
+    // Deliberadamente NO vive en la misma carpeta que la base
+    // (`%LOCALAPPDATA%`): un evento que corrompe o borra esa carpeta no se
+    // lleva también la clave. `%APPDATA%` es un árbol separado.
+    let directorio_credenciales = clave_cifrado::directorio_clave().unwrap_or_else(|| {
+        mostrar_error_fatal_y_salir("No se pudo resolver el directorio %APPDATA%")
+    });
+    let (clave_base_datos, core) = abrir_nucleo(&directorio_credenciales, &ruta_base_datos);
+    (ruta_base_datos, instancia, clave_base_datos, core)
 }
 
 /// Registra los plugins que no se cargan siempre (updater fuera de móvil,
@@ -553,14 +268,6 @@ fn configurar_plugins_condicionales(app: &tauri::AppHandle) -> tauri::Result<()>
 /// `configurar_plugins_condicionales`).
 fn configurar_arranque(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     configurar_plugins_condicionales(app.handle())?;
-    precargar_catalogo_durante_splash(app.handle().clone());
-    iniciar_sincronizacion_automatica(app.handle().clone());
-    // Conexiones con la nube siempre calientes: la primera salida o ingreso
-    // después de un rato quieto ya no paga conexión nueva + TLS.
-    control_acceso::nube::mantener_conexiones_vivas(
-        control_acceso::nube::base_url(),
-        control_acceso::nube::apikey(),
-    );
     configurar_cierre_de_splash(app);
     Ok(())
 }
@@ -574,13 +281,11 @@ fn manejador_de_comandos() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync 
     tauri::generate_handler![
         comandos::autenticacion::requiere_configuracion_inicial,
         comandos::autenticacion::login,
-        comandos::autenticacion::cambiar_password_supabase,
+        comandos::autenticacion::cambiar_password,
         comandos::autenticacion::cerrar_sesion,
         comandos::contratistas::buscar_contratistas,
         comandos::praind::estado_carne_praind,
-        comandos::praind::permisos_carne_praind,
         comandos::praind::ver_carne_praind,
-        comandos::praind::cargar_carne_praind_desde_qr,
         comandos::praind::cargar_carne_praind_archivo,
         comandos::contratistas::crear_contratista,
         comandos::contratistas::actualizar_contratista,
@@ -596,12 +301,6 @@ fn manejador_de_comandos() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync 
         comandos::ingresos::preparar_ingreso,
         comandos::ingresos::registrar_ingreso,
         comandos::ingresos::registrar_salida,
-        comandos::citas::verificar_check_in_visita,
-        comandos::citas::registrar_entrada_visita,
-        comandos::citas::registrar_salida_visita,
-        comandos::citas::listar_visitas_activas,
-        comandos::citas::listar_historial_visitas_sitio,
-        comandos::citas::listar_agenda_visitas,
         comandos::rutas::listar_vehiculos_ruta,
         comandos::rutas::listar_vehiculos_ruta_seleccionables,
         comandos::rutas::crear_vehiculo_ruta,
@@ -659,49 +358,9 @@ fn manejador_de_comandos() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync 
         comandos::gafetes::catalogo_conteo_gafetes,
         comandos::gafetes::leer_numero_conteo_gafetes,
         comandos::gafetes::comprobar_conteo_gafetes,
-        comandos::nube::vincular_dispositivo_inicial,
-        comandos::nube::preparar_equipo_vinculado,
-        comandos::nube::equipo_vinculado,
-        comandos::nube::equipo_retirado,
-        comandos::nube::reconectar_equipo,
-        comandos::nube::descartar_token_nube,
-        comandos::nube::sincronizar_con_nube,
-        comandos::nube::sincronizar_cambios_nube,
-        comandos::nube::enviar_cambios_nube,
-        comandos::nube::aplicar_cambio_nube,
-        comandos::nube::aplicar_orden_telemetria,
-        comandos::nube::sesion_realtime_nube,
-        comandos::nube::listar_ingresos_remotos,
-        comandos::nube::cerrar_ingreso_remoto,
-        comandos::nube::registrar_salidas_contratistas,
-        comandos::nube::precalentar_nube,
-        comandos::nube::listar_ingresos_proveedor_remotos,
-        comandos::nube::cerrar_ingreso_proveedor_remoto,
-        comandos::nube::listar_ingresos_correo_remotos,
-        comandos::nube::cerrar_ingreso_correo_remoto,
-        comandos::nube::listar_visitas_remotas,
-        comandos::nube::cerrar_visita_remota,
-        comandos::nube::listar_prestamos_gafete_provisional_remotos,
-        comandos::nube::cerrar_prestamo_gafete_provisional_remoto,
-        comandos::nube::aviso_bandeja_salida,
-        comandos::nube::desfase_reloj_ms,
-        comandos::nube::identidad_equipo,
-        telemetria::telemetria_grupos,
-        telemetria::telemetria_eventos,
         errores::reportar_error_js,
-        errores::errores_pantalla,
         mostrar_ventana_principal,
     ]
-}
-
-/// El despachador de comandos, anotando cada uno en el rastro de operaciones
-/// que viaja con el próximo error.
-fn despachador() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    let manejador = manejador_de_comandos();
-    move |invoke| {
-        errores::anotar_comando(invoke.message.command());
-        manejador(invoke)
-    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -735,38 +394,24 @@ fn umbrales_desde_texto(
 ///
 /// Tauri finaliza el arranque si no puede construir o ejecutar su runtime.
 pub fn run() {
-    // Antes de abrir la base: un fallo al abrirla también se reporta. Mismo
-    // directorio que la base (si no se puede resolver, lo dice
-    // `preparar_nucleo`).
-    if let Some(directorio) = ruta_base_datos()
-        .ok()
-        .and_then(|ruta| ruta.parent().map(Path::to_path_buf))
-    {
-        errores::instalar(&directorio);
-    }
-    let (ruta_base_datos, instancia, clave_base_datos, mut core, firmante) = preparar_nucleo();
+    let (ruta_base_datos, instancia, clave_base_datos, mut core) = preparar_nucleo();
     if let Some(umbrales) = umbrales_de_prueba() {
         log::warn!("umbrales de permanencia de PRUEBA activos: {umbrales:?}");
         core.establecer_umbrales_permanencia(umbrales);
     }
-    telemetria::usar_reloj(core.reloj());
-    if let Some(directorio) = ruta_base_datos.parent() {
-        telemetria::iniciar(directorio);
-    }
-    let estado = GuiState::new(core, instancia, ruta_base_datos, clave_base_datos, firmante);
+    let estado = GuiState::new(core, instancia, ruta_base_datos, clave_base_datos);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .manage(estado)
         .setup(configurar_arranque)
-        .invoke_handler(despachador())
+        .invoke_handler(manejador_de_comandos())
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, evento| {
             if matches!(evento, tauri::RunEvent::Exit) {
-                comandos::autenticacion::cerrar_sesion_al_salir(app);
-                telemetria::cerrar();
+                app.state::<GuiState>().cerrar_sesion();
             }
         });
 }

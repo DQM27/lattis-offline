@@ -1,13 +1,11 @@
-use control_acceso::application::registrar_ingreso_verificado;
 use control_acceso::database::queries::ingresos::FiltroIngresosActivos;
 use control_acceso::mensajes::{
-    mensaje_bloqueo_ingreso, mensaje_ingreso, mensaje_ingreso_verificado, mensaje_salida,
+    mensaje_bloqueo_ingreso, mensaje_ingreso, mensaje_registro_ingreso, mensaje_salida,
 };
 use control_acceso::models::medio_ingreso::MedioIngreso;
 use control_acceso::services::registro_ingreso_service::{
     ListaIngresosActivosResumen, PreparacionIngreso, ResultadoRegistroEntrada,
 };
-use tauri::Manager;
 
 use crate::estado::GuiState;
 
@@ -44,8 +42,8 @@ pub fn avisos_permanencia(
 /// `PreparacionIngreso` más el motivo de bloqueo ya resuelto por el núcleo
 /// (`PreparacionIngreso::bloqueo`), igual que recibe el móvil: el frontend no
 /// decide si se puede continuar ni arma el texto. `None` = se puede
-/// continuar. Es sólo local, sin red: la nube se consulta una sola vez, al
-/// registrar (`application::registrar_ingreso_verificado`).
+/// continuar. Al registrar se vuelven a aplicar las mismas reglas
+/// (`AppCore::registrar_ingreso_con_reglas`).
 #[derive(serde::Serialize)]
 pub struct PreparacionIngresoConBloqueo {
     #[serde(flatten)]
@@ -53,50 +51,21 @@ pub struct PreparacionIngresoConBloqueo {
     mensaje_bloqueo: Option<String>,
 }
 
-#[tauri::command]
-pub async fn preparar_ingreso(
+#[tauri::command(async)]
+pub fn preparar_ingreso(
     contratista_id: i64,
-    app: tauri::AppHandle,
+    state: tauri::State<GuiState>,
 ) -> Result<PreparacionIngresoConBloqueo, String> {
-    let encolado = std::time::Instant::now();
-    tauri::async_runtime::spawn_blocking(move || {
-        let cola = encolado.elapsed();
-        let inicio = std::time::Instant::now();
-        let espera_candado = std::cell::Cell::new(std::time::Duration::ZERO);
-        let state = app.state::<GuiState>();
-        let resultado = state.sesion_activa().and_then(|_| {
-            crate::telemetria::medir_espera(&espera_candado, || state.core())
-                .preparar_ingreso(contratista_id)
-                .map(|preparacion| {
-                    let bloqueo = preparacion.bloqueo();
-                    (preparacion, bloqueo)
-                })
-                .map_err(mensaje_ingreso)
-        });
-        if crate::telemetria::permite("transicion_ingreso") {
-            let etiqueta = match &resultado {
-                Ok((_, None)) => "formulario",
-                Ok((_, Some(_))) => "bloqueada",
-                Err(_) => "error",
-            };
-            crate::telemetria::evento(
-                "transicion_ingreso",
-                crate::telemetria::transicion_ingreso(
-                    etiqueta,
-                    cola,
-                    espera_candado.get(),
-                    inicio.elapsed(),
-                ),
-            );
-        }
-        let (preparacion, bloqueo) = resultado?;
-        Ok(PreparacionIngresoConBloqueo {
-            preparacion,
-            mensaje_bloqueo: bloqueo.as_ref().map(mensaje_bloqueo_ingreso),
-        })
+    state.sesion_activa()?;
+    let preparacion = state
+        .core()
+        .preparar_ingreso(contratista_id)
+        .map_err(mensaje_ingreso)?;
+    let mensaje_bloqueo = preparacion.bloqueo().as_ref().map(mensaje_bloqueo_ingreso);
+    Ok(PreparacionIngresoConBloqueo {
+        preparacion,
+        mensaje_bloqueo,
     })
-    .await
-    .map_err(|error| super::mensaje_tarea_interrumpida("No se pudo preparar el ingreso", error))?
 }
 
 #[tauri::command(async)]
@@ -108,16 +77,10 @@ pub fn registrar_ingreso(
     state: tauri::State<GuiState>,
 ) -> Result<ResultadoRegistroEntrada, String> {
     let sesion = state.sesion_activa()?;
-    registrar_ingreso_verificado(
-        || state.core(),
-        state.nube_del_dispositivo(),
-        &sesion,
-        contratista_id,
-        medio,
-        gafete,
-        placa,
-    )
-    .map_err(mensaje_ingreso_verificado)
+    state
+        .core()
+        .registrar_ingreso_con_reglas(&sesion, contratista_id, medio, gafete, placa)
+        .map_err(mensaje_registro_ingreso)
 }
 
 #[tauri::command(async)]

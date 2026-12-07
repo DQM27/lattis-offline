@@ -1,8 +1,5 @@
 use chrono::NaiveDate;
-use control_acceso::application::entregar_gafete_provisional_verificado;
-use control_acceso::mensajes::{
-    mensaje_entrega_gafete_provisional_verificada, mensaje_gafete_provisional,
-};
+use control_acceso::mensajes::mensaje_gafete_provisional;
 use control_acceso::models::encargado_ruta::EncargadoRuta;
 use control_acceso::models::prestamo_gafete_provisional::PrestamoGafeteProvisionalActivoResumen;
 use rusqlite::params;
@@ -37,14 +34,10 @@ pub fn entregar_gafete_provisional(
     state: tauri::State<GuiState>,
 ) -> Result<i64, String> {
     let sesion = state.sesion_activa()?;
-    entregar_gafete_provisional_verificado(
-        || state.core(),
-        state.nube_del_dispositivo(),
-        &sesion,
-        encargado_id,
-        gafete_numero,
-    )
-    .map_err(mensaje_entrega_gafete_provisional_verificada)
+    state
+        .core()
+        .entregar_gafete_provisional(&sesion, encargado_id, gafete_numero)
+        .map_err(mensaje_gafete_provisional)
 }
 
 #[tauri::command(async)]

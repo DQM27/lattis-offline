@@ -30,7 +30,7 @@ tauri-build = { version = "2.6.3", features = [] }
 #   cargo build --release --manifest-path ../../sqlite3mc-vendor-lib/Cargo.toml
 
 [dependencies]
-control_acceso = { path = "../..", default-features = false, features = ["serde", "nube", "cifrado-secreto-dispositivo"] }
+control_acceso = { path = "../..", default-features = false, features = ["serde"] }
 # Sólo para abrir una segunda `Connection` propia en comandos que no deben
 # retener el `Mutex<AppCore>` compartido durante consultas largas (ver
 # `comandos/historial.rs`/`comandos/auditoria.rs`) — misma versión que fija
@@ -54,9 +54,6 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 url = "=2.5.9"
 tokio = { version = "=1.53.3", features = ["sync", "time"] }
-# Telemetría (src/telemetria.rs): manda los lotes a staging. Misma versión y
-# features que el crate raíz, así Cargo unifica una sola copia.
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "http2"] }
 
 [dev-dependencies]
 # Sólo para los tests de recuperacion_local.rs -- misma versión que ya fija
@@ -145,14 +142,9 @@ webview2-com = "=0.38.2"
 # diálogos nativos (mostrar_error_fatal_y_salir/confirmar_reconstruccion_desde_nube
 # en lib.rs) dejaron el MessageBoxW crudo (feo, look de Windows 95) por
 # rfd, que en Windows usa TaskDialogIndirect (el diálogo moderno).
-# "Win32_System_ProcessStatus"/"Threading"/"SystemInformation": memoria y CPU
-# del proceso para la telemetría (src/telemetria.rs).
 windows = { version = "=0.61.3", features = [
     "Win32_Security_Cryptography",
     "Win32_Foundation",
-    "Win32_System_ProcessStatus",
-    "Win32_System_SystemInformation",
-    "Win32_System_Threading",
 ] }
 # Generar la clave de 256 bits de SQLCipher (rand_core, misma versión que fija
 # el crate raíz para que Cargo unifique una sola copia) y borrarla de memoria
@@ -164,17 +156,6 @@ zeroize = "1"
 # sin AppHandle, porque estos dos diálogos corren ANTES de que exista
 # tauri::Builder (ver preparar_nucleo/mostrar_error_fatal_y_salir).
 rfd = "=0.16.0"
-
-# `reqwest::blocking` (con el que el núcleo habla con la nube) comprueba, SÓLO
-# con `debug-assertions`, que no se lo llame desde un hilo asíncrono: arma y
-# suelta un runtime de mentira, y eso entra en pánico ("Cannot drop a runtime
-# in a context where blocking is not allowed") en los hilos de tokio donde Tauri
-# corre los comandos `#[tauri::command(async)]`. En `tauri dev` cada llamada a
-# la nube dejaba el comando colgado y la pantalla en "Registrando…" para
-# siempre. Sin la comprobación se comporta igual que el release, que nunca la
-# tuvo (por eso en producción no se veía).
-[profile.dev.package.reqwest]
-debug-assertions = false
 
 [profile.release]
 opt-level = 3

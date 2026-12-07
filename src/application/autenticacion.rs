@@ -42,13 +42,25 @@ impl AppCore {
         UsuarioService::new(&repository).crear_root_inicial_con_hash(input, password_hash)
     }
 
+    /// Cambio de la propia contraseña de quien tiene la sesión (ver
+    /// `UsuarioService::cambiar_password`).
+    pub fn cambiar_password(
+        &self,
+        actor: &UsuarioSesion,
+        actual: &str,
+        nueva: &str,
+    ) -> Result<(), UsuarioServiceError> {
+        let repository = SqliteUsuarioRepository::new(&self.connection);
+        UsuarioService::new(&repository).cambiar_password(actor.id, actual, nueva)
+    }
+
     pub fn autenticar(
         &self,
         cedula: &str,
         password: &str,
     ) -> Result<UsuarioSesion, AutenticacionError> {
         let repository = SqliteUsuarioRepository::new(&self.connection);
-        AutenticacionService::new(&repository).autenticar(cedula, password, self.reloj.ahora_utc())
+        AutenticacionService::new(&repository).autenticar(cedula, password)
     }
 
     /// Ver `AutenticacionService::autenticar_con_estado` -- para un login
@@ -62,11 +74,7 @@ impl AppCore {
         password: &str,
     ) -> Result<(UsuarioSesion, bool), AutenticacionError> {
         let repository = SqliteUsuarioRepository::new(&self.connection);
-        AutenticacionService::new(&repository).autenticar_con_estado(
-            cedula,
-            password,
-            self.reloj.ahora_utc(),
-        )
+        AutenticacionService::new(&repository).autenticar_con_estado(cedula, password)
     }
 
     /// `false` si `sesion` ya no corresponde a un usuario activo -- por
@@ -86,7 +94,7 @@ impl AppCore {
         cedula: &str,
     ) -> Result<CandidatoAutenticacion, AutenticacionError> {
         let repository = SqliteUsuarioRepository::new(&self.connection);
-        AutenticacionService::new(&repository).buscar_candidato(cedula, self.reloj.ahora_utc())
+        AutenticacionService::new(&repository).buscar_candidato(cedula)
     }
 
     /// Ver `AutenticacionService::resolver_identidad_local` -- para cuando

@@ -37,7 +37,7 @@ mod tenedores_gafete;
 mod unidad_de_trabajo;
 
 pub mod puertos;
-pub use accesos::{AvisosPermanencia, ResultadoSalidas, SalidaRechazada};
+pub use accesos::{AvisosPermanencia, IngresoError, ResultadoSalidas, SalidaRechazada};
 pub use catalogos::{
     CorreccionDesdeGafete, buscar_auditoria_completo_con_conexion, buscar_auditoria_con_conexion,
 };

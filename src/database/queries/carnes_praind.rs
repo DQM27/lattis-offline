@@ -1,25 +1,27 @@
 //! Carnés PRAIND en la base local (migración 64): la ruta del carné de cada
-//! contratista y los carnés ya abiertos en este equipo.
+//! contratista (`contratistas.praind_foto`) y la imagen
+//! (`carnes_praind_guardados`).
 //!
-//! Sólo se guarda lo que alguien abrió, para verlo al instante y sin
-//! internet; nunca se bajan todos. Va dentro de la base cifrada, no como
-//! archivos sueltos. La ruta incluye el SHA-256 del archivo, así que un
-//! carné guardado nunca queda desactualizado.
+//! Lattis Offline no tiene otra copia: la imagen vive sólo acá, dentro de la
+//! base cifrada, y se carga desde un archivo de este equipo. Por eso no hay
+//! tope ni se borra un carné por falta de uso; sólo se reemplaza cuando se
+//! carga uno nuevo para el mismo contratista.
 
+use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// Tope de carnés guardados (~1,2 MB cada uno). Pasado el tope se borran
-/// los que hace más tiempo nadie abre.
-pub const MAXIMO_GUARDADOS: i64 = 200;
+use crate::tiempo::serializar_utc;
+
+/// Tope de la imagen de un carné. Una foto de teléfono en JPEG ronda 1-3 MB.
+pub const MAXIMO_BYTES_CARNE: usize = 8 * 1024 * 1024;
 
 /// Lo que la pantalla de detalles necesita saber del carné de un contratista.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CarneDeContratista {
-    /// Id del contratista en la nube; `None` si todavía no se sincronizó.
-    pub uuid: Option<String>,
     /// Ruta del carné vigente; `None` si no tiene.
     pub clave: Option<String>,
-    /// Si el carné ya está guardado en este equipo.
+    /// Si la imagen está en la base. Una ficha migrada puede traer la ruta
+    /// sin la imagen (el carné nunca se abrió en el equipo de origen).
     pub guardado: bool,
 }
 
@@ -29,21 +31,42 @@ pub struct CarneGuardado {
     pub bytes: Vec<u8>,
 }
 
+/// Resultado de cargar un carné desde un archivo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CarneCargado {
+    pub clave: String,
+    pub tipo_mime: &'static str,
+    pub bytes: usize,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ErrorCargaCarne {
+    #[error("el contratista no existe")]
+    ContratistaInexistente,
+    #[error("el archivo está vacío")]
+    Vacio,
+    #[error("el archivo pasa de {MAXIMO_BYTES_CARNE} bytes")]
+    MuyGrande,
+    #[error("el archivo no es una imagen PNG ni JPEG")]
+    FormatoNoAdmitido,
+    #[error(transparent)]
+    Base(#[from] rusqlite::Error),
+}
+
 pub fn carne_de_contratista(
     connection: &Connection,
     contratista_id: i64,
 ) -> rusqlite::Result<Option<CarneDeContratista>> {
     connection
         .query_row(
-            "SELECT c.uuid, c.praind_foto,
+            "SELECT c.praind_foto,
                     EXISTS (SELECT 1 FROM carnes_praind_guardados g WHERE g.clave = c.praind_foto)
              FROM contratistas c WHERE c.id = ?1",
             params![contratista_id],
             |fila| {
                 Ok(CarneDeContratista {
-                    uuid: fila.get(0)?,
-                    clave: fila.get(1)?,
-                    guardado: fila.get(2)?,
+                    clave: fila.get(0)?,
+                    guardado: fila.get(1)?,
                 })
             },
         )
@@ -77,50 +100,102 @@ pub fn abrir_guardado(
     Ok(carne)
 }
 
-/// Guarda un carné recién bajado. Borra los carnés anteriores del mismo
-/// contratista (misma carpeta de la ruta) y, pasado el tope, los que hace
-/// más tiempo nadie abre.
-pub fn guardar(
-    connection: &Connection,
-    clave: &str,
-    tipo_mime: &str,
-    bytes: &[u8],
-    ahora: &str,
-) -> rusqlite::Result<()> {
-    let transaction = connection.unchecked_transaction()?;
-    if let Some((carpeta, _)) = clave.rsplit_once('/') {
-        transaction.execute(
-            "DELETE FROM carnes_praind_guardados
-             WHERE substr(clave, 1, length(?1) + 1) = ?1 || '/' AND clave <> ?2",
-            params![carpeta, clave],
-        )?;
+/// Tipo de la imagen según sus primeros bytes, sin fiarse de la extensión
+/// del archivo. Sólo PNG y JPEG, lo que muestra la pantalla de detalles.
+pub fn tipo_mime_de_imagen(bytes: &[u8]) -> Option<&'static str> {
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n'];
+    const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
+    if bytes.starts_with(PNG) {
+        Some("image/png")
+    } else if bytes.starts_with(JPEG) {
+        Some("image/jpeg")
+    } else {
+        None
     }
+}
+
+/// Guarda `bytes` como el carné de `contratista_id`, en una sola
+/// transacción: la imagen nueva, la ruta en la ficha y el carné anterior
+/// del mismo contratista fuera. La ruta (`local/<id>/<milisegundos>.<ext>`)
+/// cambia en cada carga, así una pantalla abierta nunca muestra el viejo.
+pub fn cargar_desde_archivo(
+    connection: &Connection,
+    contratista_id: i64,
+    bytes: &[u8],
+    ahora: DateTime<Utc>,
+) -> Result<CarneCargado, ErrorCargaCarne> {
+    if bytes.is_empty() {
+        return Err(ErrorCargaCarne::Vacio);
+    }
+    if bytes.len() > MAXIMO_BYTES_CARNE {
+        return Err(ErrorCargaCarne::MuyGrande);
+    }
+    let tipo_mime = tipo_mime_de_imagen(bytes).ok_or(ErrorCargaCarne::FormatoNoAdmitido)?;
+    let extension = if tipo_mime == "image/png" {
+        "png"
+    } else {
+        "jpg"
+    };
+    let carpeta = format!("local/{contratista_id}");
+    let clave = format!("{carpeta}/{}.{extension}", ahora.timestamp_millis());
+
+    let transaction = connection.unchecked_transaction()?;
+    let anotadas = transaction.execute(
+        "UPDATE contratistas SET praind_foto = ?2 WHERE id = ?1",
+        params![contratista_id, clave],
+    )?;
+    if anotadas == 0 {
+        return Err(ErrorCargaCarne::ContratistaInexistente);
+    }
+    transaction.execute(
+        "DELETE FROM carnes_praind_guardados
+         WHERE substr(clave, 1, length(?1) + 1) = ?1 || '/' AND clave <> ?2",
+        params![carpeta, clave],
+    )?;
     transaction.execute(
         "INSERT INTO carnes_praind_guardados (clave, tipo_mime, bytes, abierto_en)
          VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(clave) DO UPDATE SET abierto_en = excluded.abierto_en",
-        params![clave, tipo_mime, bytes, ahora],
+         ON CONFLICT(clave) DO UPDATE SET
+             tipo_mime = excluded.tipo_mime,
+             bytes = excluded.bytes,
+             abierto_en = excluded.abierto_en",
+        params![clave, tipo_mime, bytes, serializar_utc(ahora)],
     )?;
-    transaction.execute(
-        "DELETE FROM carnes_praind_guardados WHERE clave IN (
-             SELECT clave FROM carnes_praind_guardados
-             ORDER BY abierto_en DESC, clave
-             LIMIT -1 OFFSET ?1
-         )",
-        params![MAXIMO_GUARDADOS],
-    )?;
-    transaction.commit()
+    transaction.commit()?;
+    Ok(CarneCargado {
+        clave,
+        tipo_mime,
+        bytes: bytes.len(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::database::schema::initialize_database;
+    use chrono::TimeZone;
 
-    fn base() -> Connection {
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1A, b'\n', 1, 2];
+    const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 3];
+
+    fn base_con_contratistas() -> Connection {
         let connection = Connection::open_in_memory().unwrap();
         initialize_database(&connection).unwrap();
         connection
+            .execute_batch(
+                "INSERT INTO empresas (id, nombre) VALUES (1, 'Brisas');
+                 INSERT INTO contratistas (
+                     id, cedula, nombre, empresa_id, tipo_ingreso, es_personal_ruta, tiene_acceso,
+                     fecha_vencimiento_praind
+                 ) VALUES (1, '101110111', 'ANA MORA', 1, 'PRAIND', 0, 1, '2027-12-31'),
+                          (2, '202220222', 'LUIS SOTO', 1, 'PRAIND', 0, 1, '2027-12-31');",
+            )
+            .unwrap();
+        connection
+    }
+
+    fn hora(segundo: u32) -> DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, 7, 10, 0, segundo).unwrap()
     }
 
     fn cuantos(connection: &Connection) -> i64 {
@@ -132,71 +207,77 @@ mod tests {
     }
 
     #[test]
-    fn guarda_abre_y_reemplaza_el_carne_de_un_contratista() {
-        let connection = base();
-        let vieja = "contratistas/u1/aaa.png";
-        let nueva = "contratistas/u1/bbb.jpg";
-        guardar(
-            &connection,
-            vieja,
-            "image/png",
-            &[1, 2, 3],
-            "2026-11-15T10:00:00Z",
-        )
-        .unwrap();
-        guardar(
-            &connection,
-            "contratistas/u2/ccc.png",
-            "image/png",
-            &[9],
-            "2026-11-15T10:00:00Z",
-        )
-        .unwrap();
+    fn reconoce_png_y_jpeg_por_sus_primeros_bytes() {
+        assert_eq!(tipo_mime_de_imagen(PNG), Some("image/png"));
+        assert_eq!(tipo_mime_de_imagen(JPEG), Some("image/jpeg"));
+        assert_eq!(tipo_mime_de_imagen(b"%PDF-1.7"), None);
+        assert_eq!(tipo_mime_de_imagen(&[]), None);
+    }
 
-        let abierto = abrir_guardado(&connection, vieja, "2026-11-15T11:00:00Z")
+    #[test]
+    fn carga_anota_la_ruta_y_se_puede_abrir() {
+        let connection = base_con_contratistas();
+        let cargado = cargar_desde_archivo(&connection, 1, PNG, hora(0)).unwrap();
+        assert_eq!(cargado.tipo_mime, "image/png");
+        assert!(cargado.clave.starts_with("local/1/"));
+
+        let estado = carne_de_contratista(&connection, 1).unwrap().unwrap();
+        assert_eq!(estado.clave.as_deref(), Some(cargado.clave.as_str()));
+        assert!(estado.guardado);
+        let abierto = abrir_guardado(&connection, &cargado.clave, "x")
             .unwrap()
             .unwrap();
-        assert_eq!(abierto.bytes, vec![1, 2, 3]);
-        assert_eq!(abierto.tipo_mime, "image/png");
+        assert_eq!(abierto.bytes, PNG);
+    }
 
-        guardar(
-            &connection,
-            nueva,
-            "image/jpeg",
-            &[4],
-            "2026-11-15T12:00:00Z",
-        )
-        .unwrap();
-        assert!(abrir_guardado(&connection, vieja, "x").unwrap().is_none());
-        assert!(abrir_guardado(&connection, nueva, "x").unwrap().is_some());
-        // El de otro contratista no se toca.
+    #[test]
+    fn un_carne_nuevo_reemplaza_al_anterior_del_mismo_contratista() {
+        let connection = base_con_contratistas();
+        let viejo = cargar_desde_archivo(&connection, 1, PNG, hora(0)).unwrap();
+        let otro = cargar_desde_archivo(&connection, 2, PNG, hora(1)).unwrap();
+        let nuevo = cargar_desde_archivo(&connection, 1, JPEG, hora(2)).unwrap();
+
         assert!(
-            abrir_guardado(&connection, "contratistas/u2/ccc.png", "x")
+            abrir_guardado(&connection, &viejo.clave, "x")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            abrir_guardado(&connection, &nuevo.clave, "x")
                 .unwrap()
                 .is_some()
         );
         assert!(
-            abrir_guardado(&connection, "contratistas/nadie/x.png", "x")
+            abrir_guardado(&connection, &otro.clave, "x")
                 .unwrap()
-                .is_none()
+                .is_some(),
+            "el de otro contratista no se toca"
         );
+        assert_eq!(cuantos(&connection), 2);
     }
 
     #[test]
-    fn pasado_el_tope_borra_los_menos_usados() {
-        let connection = base();
-        for i in 0..MAXIMO_GUARDADOS + 5 {
-            let clave = format!("contratistas/c{i}/x.png");
-            let ahora = format!("2026-11-15T10:{:02}:{:02}Z", i / 60, i % 60);
-            guardar(&connection, &clave, "image/png", &[1], &ahora).unwrap();
-        }
-        assert_eq!(cuantos(&connection), MAXIMO_GUARDADOS);
-        assert!(
-            abrir_guardado(&connection, "contratistas/c0/x.png", "x")
-                .unwrap()
-                .is_none()
-        );
-        let ultima = format!("contratistas/c{}/x.png", MAXIMO_GUARDADOS + 4);
-        assert!(abrir_guardado(&connection, &ultima, "x").unwrap().is_some());
+    fn rechaza_lo_que_no_es_una_imagen_admitida_sin_guardar_nada() {
+        let connection = base_con_contratistas();
+        assert!(matches!(
+            cargar_desde_archivo(&connection, 1, &[], hora(0)),
+            Err(ErrorCargaCarne::Vacio)
+        ));
+        assert!(matches!(
+            cargar_desde_archivo(&connection, 1, b"%PDF-1.7", hora(0)),
+            Err(ErrorCargaCarne::FormatoNoAdmitido)
+        ));
+        let grande = [PNG, &vec![0; MAXIMO_BYTES_CARNE]].concat();
+        assert!(matches!(
+            cargar_desde_archivo(&connection, 1, &grande, hora(0)),
+            Err(ErrorCargaCarne::MuyGrande)
+        ));
+        assert!(matches!(
+            cargar_desde_archivo(&connection, 99, PNG, hora(0)),
+            Err(ErrorCargaCarne::ContratistaInexistente)
+        ));
+        assert_eq!(cuantos(&connection), 0);
+        let estado = carne_de_contratista(&connection, 1).unwrap().unwrap();
+        assert_eq!(estado.clave, None);
     }
 }

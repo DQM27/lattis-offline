@@ -1,8 +1,5 @@
 use chrono::NaiveDate;
-use control_acceso::application::registrar_ingreso_proveedor_verificado;
-use control_acceso::mensajes::{
-    mensaje_empresa_proveedor, mensaje_ingreso_proveedor, mensaje_ingreso_proveedor_verificado,
-};
+use control_acceso::mensajes::{mensaje_empresa_proveedor, mensaje_ingreso_proveedor};
 use control_acceso::models::empresa_proveedor::EmpresaProveedor;
 use control_acceso::models::registro_ingreso_proveedor::RegistroIngresoProveedorActivoResumen;
 use rusqlite::params;
@@ -102,13 +99,18 @@ pub fn registrar_ingreso_proveedor(
     state: tauri::State<GuiState>,
 ) -> Result<i64, String> {
     let sesion = state.sesion_activa()?;
-    registrar_ingreso_proveedor_verificado(
-        || state.core(),
-        state.nube_del_dispositivo(),
-        &sesion,
-        solicitud.construir(),
-    )
-    .map_err(mensaje_ingreso_proveedor_verificado)
+    let datos = solicitud.normalizar();
+    state
+        .core()
+        .registrar_ingreso_proveedor(
+            &sesion,
+            &datos.cedula,
+            &datos.nombre,
+            datos.empresa_id,
+            datos.placa,
+            datos.gafete_numero,
+        )
+        .map_err(mensaje_ingreso_proveedor)
 }
 
 #[tauri::command(async)]

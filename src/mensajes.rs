@@ -609,6 +609,16 @@ pub fn mensaje_ingreso_correo(error: IngresoCorreoServiceError) -> String {
     }
 }
 
+/// Ver [`crate::application::AppCore::registrar_ingreso_con_reglas`].
+pub fn mensaje_registro_ingreso(error: crate::application::IngresoError) -> String {
+    use crate::application::IngresoError;
+
+    match error {
+        IngresoError::Servicio(error) => mensaje_ingreso(error),
+        IngresoError::Bloqueado(bloqueo) => mensaje_bloqueo_ingreso(&bloqueo),
+    }
+}
+
 #[cfg(feature = "nube")]
 pub fn mensaje_ingreso_verificado(error: crate::application::IngresoVerificadoError) -> String {
     use crate::application::IngresoVerificadoError;

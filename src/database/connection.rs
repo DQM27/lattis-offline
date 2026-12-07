@@ -10,10 +10,14 @@ use super::schema::{
     SchemaError, initialize_database, registrar_funciones_propias, verificar_archivo_propio,
 };
 
-pub const DATABASE_PATH_ENV: &str = "CONTROL_ACCESO_DB";
+pub const DATABASE_PATH_ENV: &str = "LATTIS_OFFLINE_DB";
 pub const LOCAL_APP_DATA_ENV: &str = "LOCALAPPDATA";
 
-const APP_DATA_DIRECTORY: &str = "ControlAcceso";
+/// Carpeta de datos de Lattis Offline, en `%LOCALAPPDATA%` (la base) y en
+/// `%APPDATA%` (la clave de la base, ver `clave_cifrado.rs` del escritorio).
+/// Distinta de la de Lattis en línea (`ControlAcceso`) a propósito: si las
+/// dos apps llegan a estar en la misma PC, ninguna abre la base de la otra.
+pub const APP_DATA_DIRECTORY: &str = "LattisOffline";
 const DATABASE_FILE_NAME: &str = "control_acceso.db";
 
 #[derive(Debug, thiserror::Error)]

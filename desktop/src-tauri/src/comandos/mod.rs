@@ -42,7 +42,6 @@ pub use control_acceso::mensajes::{mensaje_archivo, mensaje_generico, mensaje_ta
 
 pub mod auditoria;
 pub mod autenticacion;
-pub mod citas;
 pub mod contratistas;
 pub mod correo;
 pub mod empresas;
@@ -51,7 +50,6 @@ pub mod gafetes;
 pub mod gafetes_provisionales;
 pub mod historial;
 pub mod ingresos;
-pub mod nube;
 pub mod praind;
 pub mod proveedores;
 pub mod rutas;

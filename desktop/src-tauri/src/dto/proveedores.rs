@@ -1,5 +1,3 @@
-use control_acceso::application::NuevoIngresoProveedor;
-
 /// Espejo de los argumentos de `AppCore::registrar_ingreso_proveedor` --
 /// mismo criterio que `SolicitudSalidaRutaEntrada`: recorta espacios y
 /// convierte placa en blanco a `None` (la placa es opcional, sin catálogo
@@ -14,8 +12,8 @@ pub struct SolicitudIngresoProveedorEntrada {
 }
 
 impl SolicitudIngresoProveedorEntrada {
-    pub fn construir(self) -> NuevoIngresoProveedor {
-        NuevoIngresoProveedor {
+    pub fn normalizar(self) -> Self {
+        Self {
             cedula: self.cedula.trim().to_owned(),
             nombre: self.nombre.trim().to_owned(),
             empresa_id: self.empresa_id,
@@ -41,7 +39,7 @@ mod tests {
             placa: Some("   ".to_owned()),
             gafete_numero: 7,
         }
-        .construir();
+        .normalizar();
 
         assert_eq!(datos.cedula, "1-1111");
         assert_eq!(datos.nombre, "Juan Perez");
@@ -57,7 +55,7 @@ mod tests {
             placa: Some("  C12345  ".to_owned()),
             gafete_numero: 7,
         }
-        .construir();
+        .normalizar();
 
         assert_eq!(datos.placa, Some("C12345".to_owned()));
     }

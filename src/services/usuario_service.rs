@@ -3,7 +3,7 @@ use crate::database::repositories::usuario_repository::UsuarioRepository;
 use crate::models::usuario::{RolUsuario, Usuario};
 
 use super::error::UsuarioServiceError;
-use super::password::{generar_hash, validar_formato_hash};
+use super::password::{generar_hash, validar_formato_hash, verificar_password};
 
 const LONGITUD_MINIMA_PASSWORD: usize = 8;
 
@@ -42,6 +42,27 @@ where
 
     pub fn listar(&self) -> Result<Vec<Usuario>, UsuarioServiceError> {
         Ok(self.usuarios.listar()?)
+    }
+
+    /// Cambio de la propia contraseña: confirma la actual y deja la nueva
+    /// como definitiva (si la actual era temporal, deja de serlo).
+    pub fn cambiar_password(
+        &self,
+        id: i64,
+        actual: &str,
+        nueva: &str,
+    ) -> Result<(), UsuarioServiceError> {
+        validar_password(nueva)?;
+        let usuario = self.buscar_por_id(id)?;
+        if !usuario.activo {
+            return Err(UsuarioServiceError::UsuarioInactivo);
+        }
+        if !verificar_password(actual, &usuario.password_hash)? {
+            return Err(UsuarioServiceError::PasswordActualIncorrecta);
+        }
+        self.usuarios
+            .actualizar_password(id, &generar_hash(nueva)?)?;
+        Ok(())
     }
 
     pub fn requiere_configuracion_inicial(&self) -> Result<bool, UsuarioServiceError> {

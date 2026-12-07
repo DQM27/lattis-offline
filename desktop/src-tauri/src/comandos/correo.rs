@@ -2,8 +2,7 @@
 //! módulo de Visitas) -- mismo molde que `comandos::proveedores`.
 
 use chrono::NaiveDate;
-use control_acceso::application::registrar_ingreso_correo_verificado;
-use control_acceso::mensajes::{mensaje_ingreso_correo, mensaje_ingreso_correo_verificado};
+use control_acceso::mensajes::mensaje_ingreso_correo;
 use control_acceso::models::registro_ingreso_correo::RegistroIngresoCorreoActivoResumen;
 use rusqlite::params;
 
@@ -17,13 +16,11 @@ pub fn registrar_ingreso_correo(
     state: tauri::State<GuiState>,
 ) -> Result<i64, String> {
     let sesion = state.sesion_activa()?;
-    registrar_ingreso_correo_verificado(
-        || state.core(),
-        state.nube_del_dispositivo(),
-        &sesion,
-        solicitud.construir(),
-    )
-    .map_err(mensaje_ingreso_correo_verificado)
+    let solicitud = solicitud.normalizar();
+    state
+        .core()
+        .registrar_ingreso_correo(&sesion, &solicitud.datos())
+        .map_err(mensaje_ingreso_correo)
 }
 
 #[tauri::command(async)]
