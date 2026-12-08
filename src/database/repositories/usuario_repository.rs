@@ -36,6 +36,10 @@ pub trait UsuarioRepository {
         temporal: bool,
     ) -> Result<(), DatabaseError>;
 
+    /// Deja `password_hash` como clave temporal: quien entre con ella tendrá
+    /// que cambiarla (`password_temporal_cacheada` en `true`).
+    fn fijar_password_temporal(&self, id: i64, password_hash: &str) -> Result<(), DatabaseError>;
+
     fn listar(&self) -> Result<Vec<Usuario>, DatabaseError>;
 
     fn contar_usuarios(&self) -> Result<i64, DatabaseError>;
@@ -339,6 +343,19 @@ impl UsuarioRepository for SqliteUsuarioRepository<'_> {
              SET password_hash = ?1, password_hash_confirmado_en = ?2, password_temporal_cacheada = ?3
              WHERE id = ?4",
             params![password_hash, confirmado_en, i64::from(temporal), id],
+        )?;
+        if filas == 0 {
+            return Err(DatabaseError::UsuarioNoEncontrado);
+        }
+        Ok(())
+    }
+
+    fn fijar_password_temporal(&self, id: i64, password_hash: &str) -> Result<(), DatabaseError> {
+        let filas = self.connection.execute(
+            "UPDATE usuarios
+             SET password_hash = ?1, password_hash_confirmado_en = NULL, password_temporal_cacheada = 1
+             WHERE id = ?2",
+            params![password_hash, id],
         )?;
         if filas == 0 {
             return Err(DatabaseError::UsuarioNoEncontrado);

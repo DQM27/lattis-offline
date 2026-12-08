@@ -3,7 +3,7 @@
 //! `control_acceso::database::queries::carnes_praind`).
 
 use control_acceso::database::queries::carnes_praind::{self, ErrorCargaCarne};
-use control_acceso::models::usuario::RolUsuario;
+use control_acceso::domain::autorizacion::Operacion;
 
 use crate::estado::GuiState;
 
@@ -57,7 +57,7 @@ pub fn estado_carne_praind(
     Ok(EstadoCarne {
         clave: carne.clave,
         guardado: carne.guardado,
-        puede_cargar: matches!(sesion.rol, RolUsuario::Administrador | RolUsuario::Root),
+        puede_cargar: sesion.rol.puede(Operacion::CargarCarnePraind),
     })
 }
 
@@ -89,7 +89,7 @@ pub fn cargar_carne_praind_archivo(
     state: tauri::State<'_, GuiState>,
 ) -> Result<CargaCarne, String> {
     let sesion = state.sesion_activa()?;
-    if !matches!(sesion.rol, RolUsuario::Administrador | RolUsuario::Root) {
+    if !sesion.rol.puede(Operacion::CargarCarnePraind) {
         return Err("Sólo un administrador puede cargar el gafete PRAIND.".into());
     }
     let contratista_id: i64 = request

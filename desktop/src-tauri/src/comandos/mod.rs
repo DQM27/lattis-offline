@@ -53,3 +53,4 @@ pub mod ingresos;
 pub mod praind;
 pub mod proveedores;
 pub mod rutas;
+pub mod usuarios;

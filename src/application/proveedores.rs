@@ -15,6 +15,7 @@ use crate::database::repositories::gafete_repository::SqliteGafeteRepository;
 use crate::database::repositories::registro_ingreso_proveedor_repository::{
     RegistroIngresoProveedorRepository, SqliteRegistroIngresoProveedorRepository,
 };
+use crate::domain::autorizacion::Operacion;
 use crate::models::empresa_proveedor::EmpresaProveedor;
 use crate::models::registro_ingreso_proveedor::RegistroIngresoProveedorActivoResumen;
 use crate::models::via_ingreso::ViaIngreso;
@@ -100,10 +101,10 @@ impl AppCore {
         Ok(id)
     }
 
-    /// Sin chequeo de rol, mismo criterio que `crear_empresa_proveedor` --
-    /// catálogo chico, cualquier actor activo administra empresas
-    /// proveedoras (a diferencia de `Empresa`, que sí distingue permisos por
-    /// rol vía `Operacion::ActivarDesactivarEmpresa`).
+    /// Crear una empresa proveedora es de cualquier actor activo (se hace al
+    /// registrar un ingreso); activarla o desactivarla, de Administrador o Root
+    /// (`Operacion::ActivarDesactivarEmpresa`), igual que una empresa
+    /// contratista.
     pub fn activar_empresa_proveedor(
         &self,
         actor: &UsuarioSesion,
@@ -129,9 +130,12 @@ impl AppCore {
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)
                 .map_err(DatabaseError::from)?;
-        verificar_actor_activo(&transaction, actor)
+        let actor_actual = verificar_actor_activo(&transaction, actor)
             .map_err(EmpresaProveedorServiceError::Database)?
             .ok_or(EmpresaProveedorServiceError::OperacionNoAutorizada)?;
+        if !actor_actual.rol.puede(Operacion::ActivarDesactivarEmpresa) {
+            return Err(EmpresaProveedorServiceError::OperacionNoAutorizada);
+        }
         let repositorio = SqliteEmpresaProveedorRepository::new(&transaction);
         let servicio = EmpresaProveedorService::new(&repositorio);
         if activa {
@@ -410,6 +414,15 @@ mod tests {
     #[test]
     fn activar_y_desactivar_empresa_proveedor_redondea_el_viaje() {
         let (core, actor, empresa_id) = nucleo_con_usuario_empresa_y_gafete();
+
+        // Un Operador no puede: es de Administrador o Root.
+        assert!(matches!(
+            core.desactivar_empresa_proveedor(&actor, empresa_id),
+            Err(EmpresaProveedorServiceError::OperacionNoAutorizada)
+        ));
+        core.connection
+            .execute("UPDATE usuarios SET rol = 'ADMINISTRADOR' WHERE id = 1", [])
+            .unwrap();
 
         core.desactivar_empresa_proveedor(&actor, empresa_id)
             .unwrap();

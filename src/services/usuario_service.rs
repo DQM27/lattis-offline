@@ -1,9 +1,12 @@
 use crate::database::error::DatabaseError;
 use crate::database::repositories::usuario_repository::UsuarioRepository;
+use crate::domain::autorizacion::Operacion;
 use crate::models::usuario::{RolUsuario, Usuario};
 
 use super::error::UsuarioServiceError;
-use super::password::{generar_hash, validar_formato_hash, verificar_password};
+use super::password::{
+    generar_clave_temporal, generar_hash, validar_formato_hash, verificar_password,
+};
 
 const LONGITUD_MINIMA_PASSWORD: usize = 8;
 
@@ -11,6 +14,22 @@ pub struct CrearRootInicialInput {
     pub cedula: String,
     pub nombre: String,
     pub password: String,
+}
+
+/// Alta de un usuario. La contraseña no se elige: se genera una clave
+/// temporal que la persona cambia al entrar.
+pub struct NuevoUsuario {
+    pub cedula: String,
+    pub nombre: String,
+    pub rol: RolUsuario,
+}
+
+/// Lo que se puede cambiar de un usuario existente.
+pub struct CambiosUsuario {
+    pub cedula: String,
+    pub nombre: String,
+    pub rol: RolUsuario,
+    pub activo: bool,
 }
 
 pub struct UsuarioService<'a, R>
@@ -122,6 +141,122 @@ where
             .crear_root_inicial_atomico(&usuario)
             .map_err(mapear_escritura_usuario)
     }
+}
+
+impl<R> UsuarioService<'_, R>
+where
+    R: UsuarioRepository + ?Sized,
+{
+    /// Crea el usuario con una clave temporal y la devuelve junto con su id:
+    /// es la única vez que se puede ver.
+    pub fn crear_usuario(
+        &self,
+        actor: &Usuario,
+        datos: NuevoUsuario,
+    ) -> Result<(i64, String), UsuarioServiceError> {
+        autorizar(actor, datos.rol)?;
+        let cedula = normalizar_cedula(&datos.cedula)?;
+        let nombre = normalizar_nombre(&datos.nombre)?;
+        let clave = generar_clave_temporal();
+        let usuario = Usuario {
+            id: 0,
+            cedula,
+            nombre,
+            password_hash: generar_hash(&clave)?,
+            rol: datos.rol,
+            activo: true,
+            password_hash_confirmado_en: None,
+            password_temporal_cacheada: true,
+        };
+        let id = self
+            .usuarios
+            .crear(&usuario)
+            .map_err(mapear_duplicado_usuario)?;
+        Ok((id, clave))
+    }
+
+    /// Cambia cédula, nombre, rol o estado. Nadie se edita a sí mismo por acá
+    /// (así nadie se quita el rol o se desactiva por error), y siempre queda
+    /// al menos un Root activo.
+    pub fn editar_usuario(
+        &self,
+        actor: &Usuario,
+        id: i64,
+        cambios: CambiosUsuario,
+    ) -> Result<(), UsuarioServiceError> {
+        let actual = self.objetivo_gestionable(actor, id)?;
+        autorizar(actor, cambios.rol)?;
+        let usuario = Usuario {
+            cedula: normalizar_cedula(&cambios.cedula)?,
+            nombre: normalizar_nombre(&cambios.nombre)?,
+            rol: cambios.rol,
+            activo: cambios.activo,
+            ..actual
+        };
+        self.usuarios
+            .actualizar_protegiendo_ultimo_root(&usuario)
+            .map_err(mapear_escritura_usuario)
+    }
+
+    /// Le da al usuario una clave temporal nueva y la devuelve (única vez que
+    /// se ve). Su contraseña anterior deja de servir.
+    pub fn restablecer_password(
+        &self,
+        actor: &Usuario,
+        id: i64,
+    ) -> Result<String, UsuarioServiceError> {
+        self.objetivo_gestionable(actor, id)?;
+        let clave = generar_clave_temporal();
+        self.usuarios
+            .fijar_password_temporal(id, &generar_hash(&clave)?)
+            .map_err(mapear_escritura_usuario)?;
+        Ok(clave)
+    }
+
+    /// Los usuarios que `actor` puede ver en la administración: todos para
+    /// Root y Administrador (el Administrador sólo edita Operadores).
+    pub fn listar_para(&self, actor: &Usuario) -> Result<Vec<Usuario>, UsuarioServiceError> {
+        if !actor.rol.puede(Operacion::GestionarUsuarios) {
+            return Err(UsuarioServiceError::OperacionNoAutorizada);
+        }
+        self.listar()
+    }
+
+    fn objetivo_gestionable(
+        &self,
+        actor: &Usuario,
+        id: i64,
+    ) -> Result<Usuario, UsuarioServiceError> {
+        if actor.id == id {
+            return Err(UsuarioServiceError::OperacionNoAutorizada);
+        }
+        let objetivo = self.buscar_por_id(id)?;
+        autorizar(actor, objetivo.rol)?;
+        Ok(objetivo)
+    }
+}
+
+/// `actor` puede administrar usuarios y, en particular, a uno con `rol`.
+fn autorizar(actor: &Usuario, rol: RolUsuario) -> Result<(), UsuarioServiceError> {
+    if actor.activo
+        && actor.rol.puede(Operacion::GestionarUsuarios)
+        && actor.rol.puede_gestionar(rol)
+    {
+        Ok(())
+    } else {
+        Err(UsuarioServiceError::OperacionNoAutorizada)
+    }
+}
+
+fn normalizar_cedula(cedula: &str) -> Result<String, UsuarioServiceError> {
+    Ok(normalizar_requerido(cedula, UsuarioServiceError::CedulaVacia)?.to_string())
+}
+
+/// Como todo nombre de persona: en mayúscula.
+fn normalizar_nombre(nombre: &str) -> Result<String, UsuarioServiceError> {
+    Ok(control_acceso_reglas::nombre::nombre_en_mayusculas(
+        normalizar_requerido(nombre, UsuarioServiceError::NombreVacio)?,
+    ))
 }
 
 fn mapear_duplicado_usuario(error: DatabaseError) -> UsuarioServiceError {

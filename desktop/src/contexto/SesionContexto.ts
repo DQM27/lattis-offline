@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { RolUsuario } from "../api";
 
 /** Quién tiene la sesión abierta, disponible para toda la Shell sin
  * prop-drilling por cada pantalla. `Tabla.tsx` usa el id para namespacear
@@ -9,6 +10,7 @@ import { createContext, useContext } from "react";
 export interface UsuarioEnSesion {
   id: number;
   nombre: string;
+  rol: RolUsuario;
 }
 
 const SesionContexto = createContext<UsuarioEnSesion | null>(null);
@@ -21,4 +23,9 @@ export function useUsuarioId(): number | null {
 
 export function useNombreUsuario(): string | null {
   return useContext(SesionContexto)?.nombre ?? null;
+}
+
+/** Rol de quien tiene la sesión; `null` fuera de una sesión. */
+export function useRolUsuario(): RolUsuario | null {
+  return useContext(SesionContexto)?.rol ?? null;
 }

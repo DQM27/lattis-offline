@@ -35,6 +35,7 @@ mod reconexion;
 mod rutas;
 mod tenedores_gafete;
 mod unidad_de_trabajo;
+mod usuarios;
 
 pub mod puertos;
 pub use accesos::{AvisosPermanencia, IngresoError, ResultadoSalidas, SalidaRechazada};
@@ -61,6 +62,7 @@ pub use reconexion::{
     ConfirmacionReconexion, ReconexionError, ResultadoReconexion, reconectar_equipo,
 };
 pub use tenedores_gafete::{ClaseTenedorGafete, OrigenTenedorGafete, TenedorGafete};
+pub use usuarios::{UsuarioCreado, UsuarioResumen};
 
 /// Tope de seguridad para las cargas "todo en un `Vec`" que alimentan AG
 /// Grid (`buscar_historial_completo`, `buscar_auditoria_completo`) — la

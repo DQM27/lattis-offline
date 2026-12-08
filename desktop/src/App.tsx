@@ -47,6 +47,7 @@ import {
   Route,
   Truck,
   UserCheck,
+  UserCog,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import marca from "./assets/marca.png";
@@ -69,6 +70,8 @@ import {
 } from "./api";
 import type { Update, UsuarioSesion } from "./api";
 import { SesionProvider } from "./contexto/SesionContexto";
+import { puede } from "./permisos";
+import type { Permiso } from "./permisos";
 import {
   BarraEstadoProvider,
   SeccionActivaProvider,
@@ -101,6 +104,7 @@ const Gafetes = lazy(() => import("./pantallas/Gafetes"));
 const Rutas = lazy(() => import("./pantallas/Rutas"));
 const CatalogoRutas = lazy(() => import("./pantallas/CatalogoRutas"));
 const Ayuda = lazy(() => import("./pantallas/Ayuda"));
+const Usuarios = lazy(() => import("./pantallas/Usuarios"));
 const NuevoIngresoModal = lazy(() => import("./pantallas/NuevoIngresoModal"));
 const SalidaModal = lazy(() => import("./pantallas/SalidaModal"));
 const IngresoProveedorModal = lazy(() => import("./pantallas/IngresoProveedorModal"));
@@ -288,16 +292,12 @@ export type Seccion =
   | "empresas"
   | "gafetes"
   | "catalogoRutas"
+  | "usuarios"
   | "ayuda";
 
-/** Aplanado de autorización (ver docs/decisiones-tecnicas.md 2026-09-11):
- * ninguna sección se oculta por rol -- quien tiene una sesión válida puede
- * ver todo. Auditoría restringía a Root/Administrador (espejo de
- * `RolUsuario::puede(VerAuditoria)`, ya aplanado en
- * `src/domain/autorizacion.rs` para devolver `true` siempre), pero ese
- * gate era un `match` propio de esta pantalla que no pasaba por `puede()`
- * -- por eso no se detectó junto con el resto en esa misma pasada (mismo
- * tipo de gate duplicado que ya se encontró y cerró en la TUI).
+/** Las secciones del menú. Las que tienen `permiso` sólo aparecen para los
+ * roles que lo tienen (ver `permisos.ts`, espejo de `domain::autorizacion`);
+ * aunque alguien llegara a una, el núcleo rechaza lo que su rol no puede.
  *
  * La contraseña propia se cambia desde el menú de usuario
  * (`CambiarPasswordModal`). */
@@ -305,6 +305,7 @@ const TODAS_LAS_SECCIONES: {
   id: Seccion;
   etiqueta: string;
   Icono: LucideIcon;
+  permiso?: Permiso;
 }[] = [
   { id: "activos", etiqueta: "Activos", Icono: UserCheck },
   { id: "rutas", etiqueta: "Rutas", Icono: Route },
@@ -312,10 +313,11 @@ const TODAS_LAS_SECCIONES: {
   // Casco de construcción: más temático para "contratistas" (pedido
   // explícito del usuario 2026-09-21).
   { id: "contratistas", etiqueta: "Contratistas", Icono: HardHat },
-  { id: "auditoria", etiqueta: "Auditoría", Icono: ClipboardList },
+  { id: "auditoria", etiqueta: "Auditoría", Icono: ClipboardList, permiso: "verAuditoria" },
   { id: "empresas", etiqueta: "Empresas", Icono: Building2 },
   { id: "gafetes", etiqueta: "Gafetes", Icono: IdCard },
   { id: "catalogoRutas", etiqueta: "Catálogo KOF", Icono: Truck },
+  { id: "usuarios", etiqueta: "Usuarios", Icono: UserCog, permiso: "usuarios" },
   // El manual de uso, también con F1 desde cualquier pantalla.
   { id: "ayuda", etiqueta: "Ayuda", Icono: CircleQuestionMark },
   // "Por correo", "Proveedores" y "KOF" ya no son secciones: se registran desde
@@ -350,8 +352,8 @@ function Shell({
   // Mismo objeto mientras no cambie el usuario: así el contexto no vuelve a
   // pintar todas las pantallas en cada render de la Shell.
   const usuarioEnSesion = useMemo(
-    () => ({ id: sesion.id, nombre: sesion.nombre }),
-    [sesion.id, sesion.nombre],
+    () => ({ id: sesion.id, nombre: sesion.nombre, rol: sesion.rol }),
+    [sesion.id, sesion.nombre, sesion.rol],
   );
   const [seccion, setSeccion] = useState<Seccion>("activos");
   // Cada sección visitada se queda MONTADA (oculta con CSS) en vez de
@@ -404,16 +406,19 @@ function Shell({
   const [seccionesOcultas, setSeccionesOcultas] = useState(() => leerSidebarOcultas(sesion.id));
 
   const seccionesOrdenadas = useMemo(() => {
-    const porId = new Map(SECCIONES.map((seccion) => [seccion.id, seccion]));
+    const permitidas = SECCIONES.filter(
+      (seccion) => seccion.permiso === undefined || puede(sesion.rol, seccion.permiso),
+    );
+    const porId = new Map(permitidas.map((seccion) => [seccion.id, seccion]));
     const ordenadas = ordenSidebar
       .map((id) => porId.get(id))
       .filter((seccion): seccion is (typeof SECCIONES)[number] => seccion !== undefined);
     // Cubre secciones nuevas agregadas al código después de que esta
     // instalación ya guardó un orden -- aparecen al final en vez de
     // desaparecer del sidebar.
-    const faltantes = SECCIONES.filter((seccion) => !ordenSidebar.includes(seccion.id));
+    const faltantes = permitidas.filter((seccion) => !ordenSidebar.includes(seccion.id));
     return [...ordenadas, ...faltantes];
-  }, [ordenSidebar]);
+  }, [ordenSidebar, sesion.rol]);
 
   const seccionesVisibles = useMemo(
     () => seccionesOrdenadas.filter((seccion) => !seccionesOcultas.includes(seccion.id)),
@@ -676,6 +681,8 @@ function Shell({
                           <Gafetes />
                         ) : id === "ayuda" ? (
                           <Ayuda senalBuscar={senalBuscarAyuda} />
+                        ) : id === "usuarios" ? (
+                          <Usuarios />
                         ) : (
                           <CatalogoRutas />
                         )}

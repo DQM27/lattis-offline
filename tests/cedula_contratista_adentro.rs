@@ -19,8 +19,8 @@ fn sesion() -> UsuarioSesion {
     UsuarioSesion {
         id: 1,
         cedula: "U1".into(),
-        nombre: "Operador".into(),
-        rol: RolUsuario::Operador,
+        nombre: "Administrador".into(),
+        rol: RolUsuario::Administrador,
     }
 }
 
@@ -32,7 +32,7 @@ fn base(adentro: Option<&str>) -> AppCore {
     connection
         .execute_batch(
             "INSERT INTO usuarios(id,cedula,nombre,password_hash,rol,activo) VALUES
-                (1,'U1','Operador','hash','OPERADOR',1);
+                (1,'U1','Administrador','hash','ADMINISTRADOR',1);
              INSERT INTO empresas(id,nombre,activo) VALUES (1,'Empresa',1);
              INSERT INTO contratistas(
                 id,cedula,nombre,empresa_id,tipo_ingreso,fecha_vencimiento_praind,
