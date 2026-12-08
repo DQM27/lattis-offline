@@ -16,7 +16,6 @@ use crate::tiempo::{Reloj, RelojSistema};
 
 mod accesos;
 mod autenticacion;
-mod citas;
 mod correo;
 // Reusa `lenguaje_comandos` (parser+resolver), que no depende de terminal —
 // sin feature gate, a diferencia de `cli/` (el loop real).
@@ -25,8 +24,8 @@ mod gafetes;
 mod gafetes_provisionales;
 mod historial;
 mod otra_via;
-mod proveedores;
 mod personal_kof;
+mod proveedores;
 mod tenedores_gafete;
 mod unidad_de_trabajo;
 mod usuarios;

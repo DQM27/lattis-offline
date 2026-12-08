@@ -1,5 +1,4 @@
 use crate::database::error::DatabaseError;
-use crate::domain::cita::MotivoDenegacionVisita;
 use crate::domain::resultado_acceso::MotivoDenegacion;
 use crate::models::gafete::EstadoGafete;
 use crate::models::via_ingreso::ViaIngreso;
@@ -197,101 +196,6 @@ pub enum RegistroIngresoServiceError {
     Database(#[from] DatabaseError),
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum CitaServiceError {
-    /// Esta cédula no aparece en NINGUNA cita conocida por este
-    /// dispositivo -- distinto de `SinCitaVigente`: acá no hay nada que
-    /// mostrarle al guardia (ni anfitrión, ni motivo), la persona
-    /// simplemente no tiene ninguna visita agendada.
-    #[error("No hay ninguna visita agendada para esta cédula")]
-    SinCitaRegistrada,
-    /// Esta cédula tiene el acceso negado como contratista: aunque tenga
-    /// una visita agendada, no entra.
-    #[error("Esta persona tiene el acceso denegado")]
-    AccesoNegado,
-    /// Existe al menos una cita para esta cédula, pero ninguna aplica hoy
-    /// -- el motivo viaja en la variante (de la cita más relevante, ver
-    /// `MotivoDenegacionVisita::relevancia`) para que la interfaz diga
-    /// algo útil: "tiene visita para el martes 6 de octubre", "fue
-    /// cancelada", "venció el...".
-    #[error("No hay ninguna visita vigente para esta cédula: {motivo:?}")]
-    SinCitaVigente {
-        motivo: MotivoDenegacionVisita,
-        /// De la cita que explica el motivo, para que la portería sepa a
-        /// quién llamar.
-        anfitrion: String,
-    },
-    /// Esta cédula ya tiene un movimiento de visita abierto -- mismo criterio
-    /// que `RegistroIngresoServiceError::IngresoActivo`, no se puede entrar
-    /// dos veces sin salir primero. Lleva el nombre del visitante para el
-    /// mensaje.
-    #[error("Este visitante ya tiene un movimiento activo: {nombre}")]
-    VisitanteYaEnSitio { nombre: String },
-    /// Eligió "Vehículo" pero no escribió la placa.
-    #[error("Falta la placa del vehículo")]
-    PlacaRequerida,
-    /// La placa tiene más de 20 caracteres o caracteres de control.
-    #[error("La placa no es válida")]
-    PlacaInvalida,
-    /// El gafete ya está asignado a otro movimiento de visita abierto --
-    /// mismo criterio que `RegistroIngresoServiceError::GafeteOcupado`.
-    #[error("El gafete ya está asignado a otra visita")]
-    GafeteOcupado,
-    /// El número no existe en el catálogo (`gafetes`, tipo `VISITA`) --
-    /// mismo criterio que `RegistroIngresoServiceError::GafeteNoRegistrado`.
-    #[error("El gafete no está registrado en el catálogo")]
-    GafeteNoRegistrado,
-    /// El gafete existe pero no está `Disponible` (perdido o de baja).
-    #[error("El gafete no está disponible: {0:?}")]
-    GafeteNoDisponible(EstadoGafete),
-    #[error("El movimiento no está activo")]
-    MovimientoNoActivo,
-    #[error("La salida no puede ser anterior a la entrada")]
-    SalidaAnteriorAEntrada,
-    /// Mismo criterio que `RegistroIngresoServiceError::RelojRetrocedido`:
-    /// comprobación de sanidad de todo el sistema (¿el reloj de la máquina
-    /// retrocedió respecto al último movimiento conocido?), no una regla de
-    /// negocio de una entrada/salida puntual -- la genera `AppCore`, no
-    /// `CitaService`.
-    #[error("El reloj del equipo está atrasado respecto al último movimiento registrado")]
-    RelojRetrocedido,
-    /// Mismo criterio que `RegistroIngresoServiceError::OperadorNoAutorizado`.
-    #[error("La sesión que registra el movimiento no existe o está inactiva")]
-    OperadorNoAutorizado,
-    #[error(transparent)]
-    Database(#[from] DatabaseError),
-}
-
-impl CitaServiceError {
-    /// No hay cita que valga hoy, pero tampoco algo que lo impida: el
-    /// guarda puede registrarla como visita autorizada por correo (con el
-    /// correo que la respalde). No se ofrece si el anfitrión la canceló, si
-    /// la persona tiene el acceso negado o si ya está adentro.
-    pub fn admite_registro_por_correo(&self) -> bool {
-        matches!(
-            self,
-            Self::SinCitaRegistrada
-                | Self::SinCitaVigente {
-                    motivo: MotivoDenegacionVisita::TodaviaNoEmpieza { .. }
-                        | MotivoDenegacionVisita::Vencida { .. },
-                    ..
-                }
-        )
-    }
-
-    /// No es una falla: la visita existe pero es para otro día. La pantalla
-    /// lo muestra como aviso, no como error (pedido del dueño 2026-10-05).
-    pub fn es_informativo(&self) -> bool {
-        matches!(
-            self,
-            Self::SinCitaVigente {
-                motivo: MotivoDenegacionVisita::TodaviaNoEmpieza { .. },
-                ..
-            }
-        )
-    }
-}
-
 /// Catálogo de Personal KOF (el nombre "encargado de ruta" es heredado):
 /// sin reglas propias más allá del permiso y lo que exige el esquema.
 #[derive(Debug, thiserror::Error)]
@@ -350,8 +254,8 @@ pub enum EmpresaProveedorServiceError {
 }
 
 /// Ingreso/salida de proveedores
-/// (`docs/features-futuras/plan-control-proveedores.md`) -- mismo espíritu
-/// que `CitaServiceError`: sin PRAIND/bloqueos de contratista, el gafete es
+/// (`docs/features-futuras/plan-control-proveedores.md`): sin
+/// PRAIND/bloqueos de contratista, el gafete es
 /// siempre obligatorio (a diferencia de `RegistroIngresoServiceError`, que
 /// lo hace condicional a `requiere_gafete`).
 #[derive(Debug, thiserror::Error)]
@@ -449,8 +353,6 @@ pub enum GafeteServiceError {
     RangoInvalido,
     #[error("Contratista no encontrado")]
     ContratistaNoEncontrado,
-    #[error("Visitante no encontrado")]
-    VisitaNoEncontrada,
     #[error("Personal KOF no encontrado")]
     EncargadoRutaNoEncontrado,
     /// La transición pedida no aplica al estado actual (ej. reportar perdido

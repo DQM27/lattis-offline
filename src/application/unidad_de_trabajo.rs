@@ -16,8 +16,7 @@ use crate::database::error::DatabaseError;
 use crate::database::queries::reloj::reloj_retrocedido;
 use crate::services::autenticacion_service::UsuarioSesion;
 use crate::services::error::{
-    CitaServiceError, IngresoCorreoServiceError, IngresoProveedorServiceError,
-    RegistroIngresoServiceError,
+    IngresoCorreoServiceError, IngresoProveedorServiceError, RegistroIngresoServiceError,
 };
 
 use super::{AppCore, verificar_actor_activo};
@@ -25,8 +24,7 @@ use super::{AppCore, verificar_actor_activo};
 /// Lo que la unidad de trabajo necesita de un error de dominio: poder
 /// guardar una falla de la base y decir que el operador ya no es válido o
 /// que el reloj retrocedió. Qué movimientos cuentan para lo segundo lo
-/// decide cada fachada con su `validar_reloj` (contratistas y visitas
-/// miran tablas distintas); correo y proveedores comparten
+/// decide cada fachada con su `validar_reloj`; correo y proveedores comparten
 /// [`validar_reloj_operativo`].
 pub(super) trait ErrorDeUnidadDeTrabajo: From<DatabaseError> {
     fn operador_no_autorizado() -> Self;
@@ -51,7 +49,6 @@ macro_rules! error_de_unidad_de_trabajo {
 
 error_de_unidad_de_trabajo!(
     RegistroIngresoServiceError,
-    CitaServiceError,
     IngresoCorreoServiceError,
     IngresoProveedorServiceError,
 );

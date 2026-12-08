@@ -45,8 +45,6 @@ export interface GafeteResumen {
   estado: EstadoGafete;
   contratista_portador_id: number | null;
   contratista_portador_nombre: string | null;
-  visita_portador_id: number | null;
-  visita_portador_nombre: string | null;
   proveedor_portador_id: number | null;
   proveedor_portador_nombre: string | null;
   encargado_portador_id: number | null;
@@ -61,14 +59,12 @@ export function nombrePortador(
   fila: Pick<
     GafeteResumen,
     | "contratista_portador_nombre"
-    | "visita_portador_nombre"
     | "proveedor_portador_nombre"
     | "encargado_portador_nombre"
   >,
 ): string | null {
   return (
     fila.contratista_portador_nombre ??
-    fila.visita_portador_nombre ??
     fila.proveedor_portador_nombre ??
     fila.encargado_portador_nombre
   );
@@ -143,7 +139,6 @@ export async function crearGafetesRango(
  * `ResponsableGafeteEntrada` (comandos/gafetes.rs). */
 export type ResponsableGafete =
   | { tipo: "contratista"; id: number }
-  | { tipo: "visita"; id: number }
   | { tipo: "provisional_kof"; id: number };
 
 /** Sin `responsable`, el `detalle` es obligatorio. */

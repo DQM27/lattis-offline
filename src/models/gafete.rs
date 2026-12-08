@@ -96,7 +96,7 @@ impl TipoGafete {
 /// Quién responde por un gafete perdido -- para trazabilidad, no para
 /// llevar cuentas de dinero (por eso no se llama "deudor"). Cada variante
 /// corresponde a una de las columnas FK reales de `gafetes`
-/// (`contratista_portador_id`/`visita_portador_id`/`encargado_portador_id`/
+/// (`contratista_portador_id`/`encargado_portador_id`/
 /// `proveedor_portador_id`). `ProvisionalKof(i64)` apunta a un catálogo real
 /// (`encargados_ruta`, la persona KOF sí se repite); `Proveedor(i64)` en
 /// cambio apunta a un registro TRANSACCIONAL (`registro_ingresos_proveedor.id`,
@@ -106,7 +106,6 @@ impl TipoGafete {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortadorGafete {
     Contratista(i64),
-    Visita(i64),
     ProvisionalKof(i64),
     Proveedor(i64),
 }
@@ -190,7 +189,6 @@ pub struct Gafete {
     /// lado de `SQLite`, esto sólo las refleja en Rust. Usar
     /// [`Gafete::portador`] en vez de leer estos campos directamente.
     pub contratista_portador_id: Option<i64>,
-    pub visita_portador_id: Option<i64>,
     pub encargado_portador_id: Option<i64>,
     pub proveedor_portador_id: Option<i64>,
 }
@@ -201,9 +199,6 @@ impl Gafete {
     pub fn portador(&self) -> Option<PortadorGafete> {
         if let Some(id) = self.contratista_portador_id {
             return Some(PortadorGafete::Contratista(id));
-        }
-        if let Some(id) = self.visita_portador_id {
-            return Some(PortadorGafete::Visita(id));
         }
         if let Some(id) = self.encargado_portador_id {
             return Some(PortadorGafete::ProvisionalKof(id));

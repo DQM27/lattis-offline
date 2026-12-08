@@ -1,11 +1,10 @@
 //! Control de proveedores
 //! (`docs/features-futuras/plan-control-proveedores.md`) -- catálogo de
 //! empresas proveedoras con el molde simple de `catalogos.rs` (sólo actor
-//! activo, sin reloj), e ingreso/salida con el molde de `citas.rs`/
+//! activo, sin reloj), e ingreso/salida con el molde de
 //! `gafetes_provisionales.rs` (transacción `Immediate`, operador activo
 //! confirmado dentro de la misma transacción), más la validación del reloj
-//! del equipo que ya hacen contratistas, visitas y rutas
-//! (`queries::reloj`).
+//! del equipo (`queries::reloj`).
 
 use rusqlite::{Transaction, TransactionBehavior};
 

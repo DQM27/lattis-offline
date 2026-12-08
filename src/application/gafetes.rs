@@ -12,7 +12,6 @@ use crate::database::queries::gafetes::{FiltroGafetes, GafeteResumen, SqliteGafe
 use crate::database::queries::gafetes_incidentes::{
     GafetesIncidentesQuery, IncidenteGafete, SqliteGafetesIncidentes,
 };
-use crate::database::repositories::cita_repository::{CitaRepository, SqliteCitaRepository};
 use crate::database::repositories::contratista_repository::{
     ContratistaRepository, SqliteContratistaRepository,
 };
@@ -38,13 +37,8 @@ fn consultas_en_uso(tipo: TipoGafete) -> &'static [&'static str] {
             "SELECT gafete_numero, contratista_nombre FROM registro_ingresos
                WHERE fecha_hora_salida IS NULL AND gafete_numero IS NOT NULL",
         ],
-        TipoGafete::Visita => &[
-            "SELECT mv.gafete_numero, cv.nombre FROM movimientos_visita mv
-                 JOIN cita_visitantes cv ON cv.id = mv.cita_visitante_id
-                 WHERE mv.fecha_hora_salida IS NULL AND mv.gafete_numero IS NOT NULL",
-            "SELECT gafete_numero, nombre FROM registro_ingresos_correo
-                 WHERE fecha_hora_salida IS NULL",
-        ],
+        TipoGafete::Visita => &["SELECT gafete_numero, nombre FROM registro_ingresos_correo
+                 WHERE fecha_hora_salida IS NULL"],
         TipoGafete::Proveedor => &[
             "SELECT gafete_numero, nombre FROM registro_ingresos_proveedor
                WHERE fecha_hora_salida IS NULL",
@@ -308,14 +302,6 @@ fn verificar_responsable(
                 .is_none()
             {
                 return Err(GafeteServiceError::ContratistaNoEncontrado);
-            }
-        }
-        PortadorGafete::Visita(id) => {
-            if SqliteCitaRepository::new(transaction)
-                .buscar_visitante_por_id(id)?
-                .is_none()
-            {
-                return Err(GafeteServiceError::VisitaNoEncontrada);
             }
         }
         PortadorGafete::ProvisionalKof(id) => {

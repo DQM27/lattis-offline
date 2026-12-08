@@ -191,9 +191,6 @@ impl RegistroIngresoCorreoRepository for SqliteRegistroIngresoCorreoRepository<'
             "SELECT EXISTS(
                  SELECT 1 FROM registro_ingresos_correo
                  WHERE gafete_numero = ?1 AND fecha_hora_salida IS NULL
-             ) OR EXISTS(
-                 SELECT 1 FROM movimientos_visita
-                 WHERE gafete_numero = ?1 AND fecha_hora_salida IS NULL
              )",
             params![gafete_numero],
             |row| row.get(0),

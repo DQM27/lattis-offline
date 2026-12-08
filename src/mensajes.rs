@@ -12,15 +12,14 @@
 //! duplicada, sesión no autorizada) no es un fallo, es el flujo esperado, y
 //! loguear cada uno sería puro ruido.
 
-use crate::domain::cita::MotivoDenegacionVisita;
 use crate::domain::resultado_acceso::MotivoDenegacion;
 use crate::models::gafete::EstadoGafete;
 use crate::models::via_ingreso::ViaIngreso;
 use crate::services::error::{
-    AutenticacionError, CitaServiceError, ContratistaServiceError, EmpresaProveedorServiceError,
-    EmpresaServiceError, EncargadoRutaServiceError, GafeteProvisionalServiceError,
-    GafeteServiceError, IngresoCorreoServiceError, IngresoProveedorServiceError,
-    RegistroIngresoServiceError, UsuarioServiceError,
+    AutenticacionError, ContratistaServiceError, EmpresaProveedorServiceError, EmpresaServiceError,
+    EncargadoRutaServiceError, GafeteProvisionalServiceError, GafeteServiceError,
+    IngresoCorreoServiceError, IngresoProveedorServiceError, RegistroIngresoServiceError,
+    UsuarioServiceError,
 };
 
 /// `HashInvalido` va junto con `Database` a propósito: ambos son fallos de
@@ -143,7 +142,6 @@ pub fn mensaje_gafete(error: GafeteServiceError) -> String {
         GafeteServiceError::GafeteNoEncontrado => "Gafete no encontrado".into(),
         GafeteServiceError::RangoInvalido => "El rango de números no es válido".into(),
         GafeteServiceError::ContratistaNoEncontrado => "Contratista no encontrado".into(),
-        GafeteServiceError::VisitaNoEncontrada => "Visitante no encontrado".into(),
         GafeteServiceError::EncargadoRutaNoEncontrado => "Personal KOF no encontrado".into(),
         GafeteServiceError::EstadoInvalido => {
             "El gafete cambió de estado: cierre y vuelva a abrirlo".into()
@@ -210,76 +208,6 @@ pub fn fecha_larga(fecha: chrono::NaiveDate) -> String {
     let dia = DIAS[fecha.weekday().num_days_from_monday() as usize];
     let mes = MESES[fecha.month0() as usize];
     format!("{dia} {} de {mes}", fecha.day())
-}
-
-/// Hasta cuándo vale una cita que ya vale hoy: "Sólo hoy" o "Hasta el
-/// jueves 8 de octubre". La pantalla lo muestra tal cual.
-pub fn vigencia_cita(fecha_hasta: chrono::NaiveDate, hoy: chrono::NaiveDate) -> String {
-    if fecha_hasta <= hoy {
-        "Sólo hoy".into()
-    } else {
-        format!("Hasta el {}", fecha_larga(fecha_hasta))
-    }
-}
-
-/// La visita existe pero no vale hoy: se dice cuál es y de quién, en vez
-/// de un "no tiene visita" que confunde a la portería.
-fn mensaje_sin_cita_vigente(motivo: MotivoDenegacionVisita, anfitrion: &str) -> String {
-    let de_quien = if anfitrion.trim().is_empty() {
-        String::new()
-    } else {
-        format!(" (anfitrión: {})", anfitrion.trim())
-    };
-    match motivo {
-        MotivoDenegacionVisita::TodaviaNoEmpieza { fecha_desde } => format!(
-            "Tiene una visita agendada para el {}{de_quien}, no para hoy. Si debe entrar hoy, el anfitrión tiene que cambiar la fecha.",
-            fecha_larga(fecha_desde)
-        ),
-        MotivoDenegacionVisita::Vencida { fecha_hasta } => format!(
-            "Su visita venció el {}{de_quien}. Si debe entrar, el anfitrión tiene que agendarla de nuevo.",
-            fecha_larga(fecha_hasta)
-        ),
-        MotivoDenegacionVisita::CitaCancelada => {
-            format!("La visita fue cancelada{de_quien}.")
-        }
-    }
-}
-
-pub fn mensaje_cita(error: CitaServiceError) -> String {
-    use CitaServiceError::{
-        AccesoNegado, GafeteNoDisponible, GafeteNoRegistrado, GafeteOcupado, MovimientoNoActivo,
-        OperadorNoAutorizado, PlacaInvalida, PlacaRequerida, RelojRetrocedido,
-        SalidaAnteriorAEntrada, SinCitaRegistrada, SinCitaVigente, VisitanteYaEnSitio,
-    };
-
-    match error {
-        AccesoNegado => MENSAJE_ACCESO_NEGADO.into(),
-        SinCitaRegistrada => "No hay ninguna visita agendada para esta cédula".into(),
-        SinCitaVigente { motivo, anfitrion } => mensaje_sin_cita_vigente(motivo, &anfitrion),
-        VisitanteYaEnSitio { nombre } => {
-            format!(
-                "{nombre} ya tiene un ingreso activo — registre la salida antes de volver a entrar"
-            )
-        }
-        PlacaRequerida => "Escriba la placa del vehículo".into(),
-        PlacaInvalida => "La placa no es válida: use hasta 20 letras y números".into(),
-        GafeteOcupado => GAFETE_OCUPADO.into(),
-        GafeteNoRegistrado => GAFETE_NO_REGISTRADO.into(),
-        GafeteNoDisponible(EstadoGafete::Perdido) => GAFETE_PERDIDO.into(),
-        GafeteNoDisponible(EstadoGafete::Disponible) => {
-            unreachable!("GafeteNoDisponible nunca se genera con estado Disponible")
-        }
-        MovimientoNoActivo => "El movimiento ya no está activo".into(),
-        SalidaAnteriorAEntrada => "La salida no puede ser anterior a la entrada".into(),
-        RelojRetrocedido => "Revise la fecha y hora del equipo antes de continuar".into(),
-        OperadorNoAutorizado => {
-            "La sesión que registra el movimiento no existe o está inactiva".into()
-        }
-        CitaServiceError::Database(error) => {
-            log::error!("cita: {error}");
-            "No se pudo registrar el movimiento de la visita".into()
-        }
-    }
 }
 
 /// Proveedor o visita cuya cédula tiene el acceso negado como contratista
@@ -814,42 +742,6 @@ mod tests {
         let dia = |t: &str| t.parse::<chrono::NaiveDate>().unwrap();
         assert_eq!(super::fecha_larga(dia("2026-10-06")), "martes 6 de octubre");
         assert_eq!(super::fecha_larga(dia("2026-03-01")), "domingo 1 de marzo");
-    }
-
-    #[test]
-    fn la_vigencia_dice_solo_hoy_o_hasta_que_dia() {
-        let dia = |t: &str| t.parse::<chrono::NaiveDate>().unwrap();
-        let hoy = dia("2026-10-05");
-        assert_eq!(super::vigencia_cita(hoy, hoy), "Sólo hoy");
-        assert_eq!(
-            super::vigencia_cita(dia("2026-10-08"), hoy),
-            "Hasta el jueves 8 de octubre"
-        );
-    }
-
-    #[test]
-    fn una_visita_de_otro_dia_dice_para_cuando_es_y_de_quien() {
-        use crate::domain::cita::MotivoDenegacionVisita;
-        use crate::services::error::CitaServiceError;
-
-        let dia = |t: &str| t.parse::<chrono::NaiveDate>().unwrap();
-        let mensaje = super::mensaje_cita(CitaServiceError::SinCitaVigente {
-            motivo: MotivoDenegacionVisita::TodaviaNoEmpieza {
-                fecha_desde: dia("2026-10-06"),
-            },
-            anfitrion: "Daniel Quintana".into(),
-        });
-        assert_eq!(
-            mensaje,
-            "Tiene una visita agendada para el martes 6 de octubre (anfitrión: Daniel Quintana), no para hoy. Si debe entrar hoy, el anfitrión tiene que cambiar la fecha."
-        );
-        let vencida = super::mensaje_cita(CitaServiceError::SinCitaVigente {
-            motivo: MotivoDenegacionVisita::Vencida {
-                fecha_hasta: dia("2026-10-04"),
-            },
-            anfitrion: String::new(),
-        });
-        assert!(vencida.starts_with("Su visita venció el domingo 4 de octubre."));
     }
 
     #[test]

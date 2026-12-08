@@ -1,8 +1,7 @@
 //! El acceso se niega con el mismo interruptor de siempre (`tiene_acceso`
-//! del contratista, en el panel web o el escritorio). Antes sólo lo miraba
-//! la puerta de contratistas: la persona entraba igual como proveedor o
-//! como visita con la misma cédula. Ahora las tres puertas lo respetan, y
-//! no se esquiva cambiando el formato de la cédula.
+//! del contratista). Antes sólo lo miraba la puerta de contratistas: la
+//! persona entraba igual como proveedor con la misma cédula. Ahora las dos
+//! puertas lo respetan, y no se esquiva cambiando el formato de la cédula.
 
 use std::sync::Arc;
 
@@ -15,17 +14,14 @@ use control_acceso::domain::resultado_acceso::MotivoDenegacion;
 use control_acceso::models::medio_ingreso::MedioIngreso;
 use control_acceso::models::usuario::RolUsuario;
 use control_acceso::services::autenticacion_service::UsuarioSesion;
-use control_acceso::services::error::{
-    CitaServiceError, IngresoProveedorServiceError, RegistroIngresoServiceError,
-};
+use control_acceso::services::error::{IngresoProveedorServiceError, RegistroIngresoServiceError};
 use control_acceso::tiempo::RelojFijo;
 
 const NEGADA: &str = "112340567";
 const LIBRE: &str = "202220222";
 
-/// `NEGADA` es contratista con el acceso apagado, y además tiene una visita
-/// agendada con la cédula escrita con guiones. `LIBRE` es otra persona con
-/// el acceso encendido, en los mismos lugares.
+/// `NEGADA` es contratista con el acceso apagado. `LIBRE` es otra persona
+/// con el acceso encendido.
 fn nucleo() -> AppCore {
     let connection = Connection::open_in_memory().unwrap();
     initialize_database(&connection).unwrap();
@@ -41,14 +37,7 @@ fn nucleo() -> AppCore {
                  (2,'{LIBRE}','PERSONA LIBRE',1,'SWAT',0,1);
              INSERT INTO empresas_proveedor(id,nombre,activo,uuid) VALUES (1,'Proveedora',1,'ep-1');
              INSERT INTO gafetes(numero,tipo,estado)
-             VALUES (7,'PROVEEDOR','DISPONIBLE'),(8,'PROVEEDOR','DISPONIBLE');
-             INSERT INTO citas (id, uuid, fecha_desde, fecha_hasta, anfitrion_nombre,
-                 anfitrion_correo, estado, creado_en)
-             VALUES (1, 'cita-1', '2026-09-01', '2026-09-30', 'Anfitrión',
-                 'anfitrion@ejemplo.com', 'VIGENTE', '2026-09-01T00:00:00Z');
-             INSERT INTO cita_visitantes (id, uuid, cita_id, cedula, nombre) VALUES
-                 (1, 'visitante-1', 1, '1-1234-0567', 'Persona Negada'),
-                 (2, 'visitante-2', 1, '{LIBRE}', 'Persona Libre');"
+             VALUES (7,'PROVEEDOR','DISPONIBLE'),(8,'PROVEEDOR','DISPONIBLE');"
         ))
         .unwrap();
     let reloj = Arc::new(RelojFijo::new(
@@ -93,15 +82,4 @@ fn tampoco_entra_como_proveedor_en_ningun_formato() {
     }
     core.registrar_ingreso_proveedor(&actor(), LIBRE, "Persona Libre", 1, None, 8)
         .unwrap();
-}
-
-#[test]
-fn ni_como_visita_aunque_tenga_la_cita_agendada() {
-    let core = nucleo();
-
-    assert!(matches!(
-        core.verificar_check_in_visita(NEGADA),
-        Err(CitaServiceError::AccesoNegado)
-    ));
-    core.verificar_check_in_visita(LIBRE).unwrap();
 }

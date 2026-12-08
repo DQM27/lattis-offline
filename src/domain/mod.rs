@@ -1,7 +1,6 @@
 pub mod acceso;
 pub mod autorizacion;
 pub mod cedula;
-pub mod cita;
 pub mod contratista;
 pub mod gafete;
 pub mod gafete_praind;

@@ -1,5 +1,5 @@
 //! Último instante que selló el reloj de ESTE equipo en cualquiera de los
-//! dominios operativos (contratistas, visitas, proveedores y correo). Base
+//! dominios operativos (contratistas, proveedores y correo). Base
 //! de la comprobación "¿el reloj del equipo retrocedió?".
 //!
 //! Mismo criterio que `ingresos::ultimo_instante_movimiento`: una salida
@@ -14,7 +14,6 @@ use rusqlite::Connection;
 
 use crate::database::error::DatabaseError;
 use crate::database::queries::ingresos::ultimo_instante_movimiento;
-use crate::database::repositories::movimiento_visita_repository::ultimo_instante_movimiento_visita;
 use crate::tiempo::parsear_utc;
 
 const ULTIMO_INSTANTE_PROVEEDOR_Y_CORREO_SQL: &str = "
@@ -50,7 +49,6 @@ pub fn ultimo_instante_operativo(
 ) -> Result<Option<DateTime<Utc>>, DatabaseError> {
     Ok([
         ultimo_instante_movimiento(connection)?,
-        ultimo_instante_movimiento_visita(connection)?,
         ultimo_instante_proveedor_y_correo(connection)?,
     ]
     .into_iter()

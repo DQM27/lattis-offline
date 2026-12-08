@@ -195,10 +195,9 @@ fn archivos_con_rusqlite(carpeta: &str) -> Vec<String> {
 /// la unidad de trabajo o a un puerto); y cuando uno de estos deja de usarlo,
 /// hay que sacarlo de la lista, para que no vuelva a hacerlo sin que nadie lo
 /// note.
-const APLICACION_CON_RUSQLITE: [&str; 11] = [
+const APLICACION_CON_RUSQLITE: [&str; 10] = [
     "src/application/accesos.rs",
     "src/application/catalogos.rs",
-    "src/application/citas.rs",
     "src/application/gafetes.rs",
     "src/application/gafetes_provisionales.rs",
     "src/application/historial.rs",

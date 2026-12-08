@@ -18,8 +18,6 @@ pub struct GafeteResumen {
     pub estado: EstadoGafete,
     pub contratista_portador_id: Option<i64>,
     pub contratista_portador_nombre: Option<String>,
-    pub visita_portador_id: Option<i64>,
-    pub visita_portador_nombre: Option<String>,
     pub proveedor_portador_id: Option<i64>,
     pub proveedor_portador_nombre: Option<String>,
     pub encargado_portador_id: Option<i64>,
@@ -78,7 +76,6 @@ impl GafetesQuery for SqliteGafetesQuery<'_> {
             "SELECT
                 g.id, g.numero, g.tipo, g.estado,
                 g.contratista_portador_id, c.nombre,
-                g.visita_portador_id, cv.nombre,
                 g.proveedor_portador_id, rp.nombre,
                 g.encargado_portador_id, er.nombre,
                 (SELECT gi.fecha_hora FROM gafetes_incidentes gi
@@ -86,7 +83,6 @@ impl GafetesQuery for SqliteGafetesQuery<'_> {
                  ORDER BY gi.id DESC LIMIT 1)
              FROM gafetes g
              LEFT JOIN contratistas c ON c.id = g.contratista_portador_id
-             LEFT JOIN cita_visitantes cv ON cv.id = g.visita_portador_id
              LEFT JOIN registro_ingresos_proveedor rp ON rp.id = g.proveedor_portador_id
              LEFT JOIN encargados_ruta er ON er.id = g.encargado_portador_id
              {where_sql}
@@ -124,13 +120,11 @@ fn convertir_fila(row: &Row<'_>) -> rusqlite::Result<GafeteResumen> {
         estado,
         contratista_portador_id: row.get(4)?,
         contratista_portador_nombre: row.get(5)?,
-        visita_portador_id: row.get(6)?,
-        visita_portador_nombre: row.get(7)?,
-        proveedor_portador_id: row.get(8)?,
-        proveedor_portador_nombre: row.get(9)?,
-        encargado_portador_id: row.get(10)?,
-        encargado_portador_nombre: row.get(11)?,
-        fecha_marcado_perdido: row.get(12)?,
+        proveedor_portador_id: row.get(6)?,
+        proveedor_portador_nombre: row.get(7)?,
+        encargado_portador_id: row.get(8)?,
+        encargado_portador_nombre: row.get(9)?,
+        fecha_marcado_perdido: row.get(10)?,
     })
 }
 
