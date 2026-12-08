@@ -1,8 +1,6 @@
 //! Último instante que selló el reloj de ESTE equipo en cualquiera de los
-//! dominios operativos (contratistas, visitas, rutas, proveedores y
-//! correo). Base de la comprobación "¿el reloj del equipo retrocedió?" de
-//! proveedores y correo, que hasta ahora no la hacían (contratistas,
-//! visitas y rutas sí).
+//! dominios operativos (contratistas, visitas, proveedores y correo). Base
+//! de la comprobación "¿el reloj del equipo retrocedió?".
 //!
 //! Mismo criterio que `ingresos::ultimo_instante_movimiento`: una salida
 //! que dio el otro dispositivo del sitio llega por la sincronización con
@@ -17,7 +15,6 @@ use rusqlite::Connection;
 use crate::database::error::DatabaseError;
 use crate::database::queries::ingresos::ultimo_instante_movimiento;
 use crate::database::repositories::movimiento_visita_repository::ultimo_instante_movimiento_visita;
-use crate::database::repositories::salida_ruta_repository::ultimo_instante_salida_ruta;
 use crate::tiempo::parsear_utc;
 
 const ULTIMO_INSTANTE_PROVEEDOR_Y_CORREO_SQL: &str = "
@@ -46,7 +43,7 @@ fn ultimo_instante_proveedor_y_correo(
         .transpose()
 }
 
-/// Máximo entre los cinco dominios operativos -- `None` si este equipo
+/// Máximo entre los dominios operativos -- `None` si este equipo
 /// nunca registró ningún movimiento.
 pub fn ultimo_instante_operativo(
     connection: &Connection,
@@ -54,7 +51,6 @@ pub fn ultimo_instante_operativo(
     Ok([
         ultimo_instante_movimiento(connection)?,
         ultimo_instante_movimiento_visita(connection)?,
-        ultimo_instante_salida_ruta(connection)?,
         ultimo_instante_proveedor_y_correo(connection)?,
     ]
     .into_iter()

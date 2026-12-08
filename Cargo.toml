@@ -41,12 +41,6 @@ thiserror = "2"
 log = "0.4"
 serde = { version = "1", features = ["derive"], optional = true }
 
-[target.'cfg(unix)'.dependencies]
-# `clock_gettime(CLOCK_BOOTTIME)` para el contador de arranque que no se
-# detiene con el equipo suspendido (ver `reloj_arranque`). Ya estaba en el
-# árbol de dependencias.
-libc = "0.2"
-
 [build-dependencies]
 winresource = "0.1"
 

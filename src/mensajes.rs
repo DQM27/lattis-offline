@@ -20,8 +20,7 @@ use crate::services::error::{
     AutenticacionError, CitaServiceError, ContratistaServiceError, EmpresaProveedorServiceError,
     EmpresaServiceError, EncargadoRutaServiceError, GafeteProvisionalServiceError,
     GafeteServiceError, IngresoCorreoServiceError, IngresoProveedorServiceError,
-    RegistroIngresoServiceError, RutaCatalogoServiceError, RutaServiceError, UsuarioServiceError,
-    VehiculoRutaServiceError,
+    RegistroIngresoServiceError, UsuarioServiceError,
 };
 
 /// `HashInvalido` va junto con `Database` a propósito: ambos son fallos de
@@ -412,18 +411,6 @@ pub fn mensaje_bloqueo_ingreso(
     }
 }
 
-pub fn mensaje_vehiculo_ruta(error: VehiculoRutaServiceError) -> String {
-    match error {
-        VehiculoRutaServiceError::OperacionNoAutorizada => {
-            "Su sesión no está autorizada para esta operación".into()
-        }
-        VehiculoRutaServiceError::Database(error) => {
-            log::error!("vehículo de ruta: {error}");
-            "No se pudo guardar el vehículo".into()
-        }
-    }
-}
-
 pub fn mensaje_encargado_ruta(error: EncargadoRutaServiceError) -> String {
     match error {
         EncargadoRutaServiceError::OperacionNoAutorizada => {
@@ -432,59 +419,6 @@ pub fn mensaje_encargado_ruta(error: EncargadoRutaServiceError) -> String {
         EncargadoRutaServiceError::Database(error) => {
             log::error!("encargado de ruta: {error}");
             "No se pudo guardar el Personal KOF".into()
-        }
-    }
-}
-
-pub fn mensaje_ruta(error: RutaServiceError) -> String {
-    use RutaServiceError::{
-        DocumentoRequiereAutorizacion, DocumentoYaRegistrado, EncargadoVacio, NumeroDocumentoVacio,
-        OperadorNoAutorizado, PlacaVacia, RelojRetrocedido, RetornoAnteriorASalida, RutaInactiva,
-        RutaNoEncontrada, SalidaNoActiva, VehiculoYaEnRuta,
-    };
-
-    match error {
-        PlacaVacia => "La placa del vehículo es obligatoria".into(),
-        EncargadoVacio => "El nombre del encargado es obligatorio".into(),
-        NumeroDocumentoVacio => "El número de documento es obligatorio".into(),
-        VehiculoYaEnRuta => "Este vehículo ya tiene una salida de ruta activa".into(),
-        DocumentoYaRegistrado => {
-            "Ya existe una salida registrada con ese número de documento".into()
-        }
-        DocumentoRequiereAutorizacion => {
-            "El documento no es de hoy -- confirme que cuenta con el correo de autorización".into()
-        }
-        RutaNoEncontrada => "El número de ruta no existe en el catálogo".into(),
-        RutaInactiva => "El número de ruta está dado de baja".into(),
-        SalidaNoActiva => "La salida de ruta ya no está activa".into(),
-        RetornoAnteriorASalida => "El retorno no puede ser anterior a la salida".into(),
-        RelojRetrocedido => "Revise la fecha y hora del equipo antes de continuar".into(),
-        OperadorNoAutorizado => {
-            "La sesión que registra el movimiento no existe o está inactiva".into()
-        }
-        RutaServiceError::Database(error) => {
-            log::error!("ruta: {error}");
-            "No se pudo registrar el movimiento de la ruta".into()
-        }
-    }
-}
-
-pub fn mensaje_ruta_catalogo(error: RutaCatalogoServiceError) -> String {
-    use RutaCatalogoServiceError::{
-        NumeroDuplicado, NumeroInvalido, OperacionNoAutorizada, RangoInvalido, RutaConSalidaActiva,
-        RutaNoEncontrada,
-    };
-
-    match error {
-        NumeroInvalido => "El número de ruta debe ser mayor a cero".into(),
-        NumeroDuplicado => "Ya existe una ruta con ese número".into(),
-        RangoInvalido => "El rango de números no es válido".into(),
-        RutaNoEncontrada => "La ruta ya no existe".into(),
-        RutaConSalidaActiva => "La ruta tiene una salida activa en este momento".into(),
-        OperacionNoAutorizada => "Su sesión no está autorizada para esta operación".into(),
-        RutaCatalogoServiceError::Database(error) => {
-            log::error!("catálogo de rutas: {error}");
-            "No se pudo guardar la ruta".into()
         }
     }
 }
@@ -1006,37 +940,14 @@ mod tests {
     }
 
     #[test]
-    fn los_errores_tecnicos_de_rutas_no_exponen_detalles() {
-        let vehiculo = VehiculoRutaServiceError::Database(DatabaseError::FechaCorrupta(
-            "detalle interno".into(),
-        ));
+    fn los_errores_tecnicos_de_personal_kof_no_exponen_detalles() {
         let encargado = EncargadoRutaServiceError::Database(DatabaseError::FechaCorrupta(
             "detalle interno".into(),
         ));
 
         assert_eq!(
-            mensaje_vehiculo_ruta(vehiculo),
-            "No se pudo guardar el vehículo"
-        );
-        assert_eq!(
             mensaje_encargado_ruta(encargado),
             "No se pudo guardar el Personal KOF"
-        );
-    }
-
-    #[test]
-    fn los_mensajes_de_ruta_conservan_su_motivo() {
-        assert_eq!(
-            mensaje_ruta(RutaServiceError::VehiculoYaEnRuta),
-            "Este vehículo ya tiene una salida de ruta activa"
-        );
-        assert_eq!(
-            mensaje_ruta(RutaServiceError::RelojRetrocedido),
-            "Revise la fecha y hora del equipo antes de continuar"
-        );
-        assert_eq!(
-            mensaje_ruta(RutaServiceError::OperadorNoAutorizado),
-            "La sesión que registra el movimiento no existe o está inactiva"
         );
     }
 

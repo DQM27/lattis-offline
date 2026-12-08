@@ -13,6 +13,4 @@ pub mod ingreso_correo_service;
 pub mod ingreso_proveedor_service;
 pub mod password;
 pub mod registro_ingreso_service;
-pub mod ruta_service;
 pub mod usuario_service;
-pub mod vehiculo_ruta_service;

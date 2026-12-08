@@ -9,7 +9,4 @@ pub mod prestamo_gafete_provisional_repository;
 pub mod registro_ingreso_correo_repository;
 pub mod registro_ingreso_proveedor_repository;
 pub mod registro_ingreso_repository;
-pub mod ruta_repository;
-pub mod salida_ruta_repository;
 pub mod usuario_repository;
-pub mod vehiculo_ruta_repository;

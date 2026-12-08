@@ -10,8 +10,6 @@ pub mod instancia;
 pub mod lenguaje_comandos;
 pub mod mensajes;
 pub mod models;
-pub mod reloj_arranque;
 pub mod services;
-pub mod telemetria;
 pub mod texto;
 pub mod tiempo;

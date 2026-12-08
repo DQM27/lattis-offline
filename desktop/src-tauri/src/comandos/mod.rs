@@ -50,7 +50,7 @@ pub mod gafetes;
 pub mod gafetes_provisionales;
 pub mod historial;
 pub mod ingresos;
+pub mod personal_kof;
 pub mod praind;
 pub mod proveedores;
-pub mod rutas;
 pub mod usuarios;

@@ -1,6 +1,5 @@
-/// Espejo de los argumentos de `AppCore::registrar_ingreso_proveedor` --
-/// mismo criterio que `SolicitudSalidaRutaEntrada`: recorta espacios y
-/// convierte placa en blanco a `None` (la placa es opcional, sin catálogo
+/// Espejo de los argumentos de `AppCore::registrar_ingreso_proveedor`:
+/// recorta espacios y convierte placa en blanco a `None` (la placa es opcional, sin catálogo
 /// de vehículos, ver `docs/features-futuras/plan-control-proveedores.md`).
 #[derive(serde::Deserialize)]
 pub struct SolicitudIngresoProveedorEntrada {

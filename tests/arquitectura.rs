@@ -203,8 +203,8 @@ const APLICACION_CON_RUSQLITE: [&str; 11] = [
     "src/application/gafetes_provisionales.rs",
     "src/application/historial.rs",
     "src/application/mod.rs",
+    "src/application/personal_kof.rs",
     "src/application/proveedores.rs",
-    "src/application/rutas.rs",
     "src/application/tenedores_gafete.rs",
     "src/application/unidad_de_trabajo.rs",
 ];

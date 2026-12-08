@@ -8,4 +8,3 @@ pub mod gafete_praind;
 pub mod permanencia;
 pub mod registro_ingreso;
 pub mod resultado_acceso;
-pub mod resultado_salida_ruta;

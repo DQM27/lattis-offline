@@ -140,7 +140,6 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "control_acceso_reglas",
- "libc",
  "log",
  "rand_core",
  "rusqlite",

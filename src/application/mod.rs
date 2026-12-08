@@ -26,7 +26,7 @@ mod gafetes_provisionales;
 mod historial;
 mod otra_via;
 mod proveedores;
-mod rutas;
+mod personal_kof;
 mod tenedores_gafete;
 mod unidad_de_trabajo;
 mod usuarios;
@@ -91,32 +91,7 @@ impl AppCore {
         Self::con_reloj(connection, Arc::new(RelojSistema))
     }
 
-    /// Aplica al reloj lo último guardado contra la hora del servidor (ver
-    /// `database::queries::desfase_reloj`): el ancla, si sigue siendo de
-    /// este arranque del equipo, y el desfase como respaldo. Así el equipo
-    /// sella con la hora del servidor desde que abre, y no sólo tras la
-    /// primera respuesta de la nube. Con un reloj que no se corrige
-    /// (`RelojSistema`, `RelojFijo`), no cambia nada.
     pub fn con_reloj(connection: Connection, reloj: Arc<dyn Reloj>) -> Self {
-        use crate::database::queries::desfase_reloj;
-
-        let desfase = desfase_reloj::leer(&connection).unwrap_or_else(|error| {
-            log::warn!("no se pudo leer el desfase de reloj guardado: {error}");
-            None
-        });
-        let ancla = desfase_reloj::leer_ancla(&connection).unwrap_or_else(|error| {
-            log::warn!("no se pudo leer el ancla de hora guardada: {error}");
-            None
-        });
-        reloj.restaurar(desfase, ancla);
-        // Que el equipo mida lo que le ordenó el panel desde el primer segundo,
-        // aunque no tenga red.
-        if let Err(error) = crate::database::config_telemetria::cargar_guardada(
-            &connection,
-            crate::telemetria::config(),
-        ) {
-            log::warn!("no se pudo leer la orden de telemetría guardada: {error}");
-        }
         Self {
             connection,
             reloj,
@@ -129,27 +104,6 @@ impl AppCore {
     /// escritorio); el núcleo no lee nada del entorno.
     pub fn establecer_umbrales_permanencia(&mut self, umbrales: UmbralesPermanencia) {
         self.umbrales_permanencia = umbrales;
-    }
-
-    /// El reloj de este núcleo, para quien necesite la misma hora fuera del
-    /// candado de `AppCore` (la telemetría de diagnóstico sella sus eventos
-    /// con él: así todos los tiempos del sistema salen del mismo reloj).
-    pub fn reloj(&self) -> Arc<dyn Reloj> {
-        Arc::clone(&self.reloj)
-    }
-
-    /// Estado del reloj confiable (ver [`crate::tiempo::EstadoReloj`]), para
-    /// la telemetría de los builds de diagnóstico.
-    pub fn estado_reloj(&self) -> crate::tiempo::EstadoReloj {
-        let hora = self.reloj.ahora_con_margen();
-        crate::tiempo::EstadoReloj {
-            confiable: hora.margen_ms.is_some(),
-            margen_ms: hora.margen_ms,
-            diferencia_equipo_ms: (chrono::Utc::now() - hora.instante).num_milliseconds(),
-            ancla_hace_ms: self.reloj.ancla().map(|ancla| {
-                crate::reloj_arranque::ms_desde_arranque().saturating_sub(ancla.arranque_ms)
-            }),
-        }
     }
 
     pub fn abrir(path: impl AsRef<Path>) -> Result<Self, BootstrapError> {
