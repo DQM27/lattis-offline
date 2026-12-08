@@ -72,3 +72,6 @@ packaging/msix/*.msix
 
 # Datos reales del cliente (exportación de la nube): nunca al repositorio.
 /datos/
+
+# Llaves de firma de las actualizaciones (Tauri): nunca al repo.
+/.claves/
