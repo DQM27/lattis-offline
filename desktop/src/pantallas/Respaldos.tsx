@@ -15,6 +15,7 @@ import {
   textoTamaño,
 } from "../api/respaldos";
 import type { EstadoRespaldos, Retencion } from "../api/respaldos";
+import ClaveRecuperacionModal from "./ClaveRecuperacionModal";
 import RestaurarRespaldoModal from "./RestaurarRespaldoModal";
 
 const ESTILO_TARJETA = {
@@ -60,7 +61,6 @@ export default function Respaldos() {
   const [trabajando, setTrabajando] = useState<string | null>(null);
   const [confirmarClaveNueva, setConfirmarClaveNueva] = useState(false);
   const [claveNueva, setClaveNueva] = useState<string | null>(null);
-  const [anotada, setAnotada] = useState(false);
   const [restaurando, setRestaurando] = useState(false);
 
   const recargar = useCallback((estaVigente: () => boolean = () => true) => {
@@ -90,7 +90,6 @@ export default function Respaldos() {
   function generarClave() {
     setConfirmarClaveNueva(false);
     trabajar("clave", async () => {
-      setAnotada(false);
       setClaveNueva(await generarClaveRespaldo());
     });
   }
@@ -278,45 +277,7 @@ export default function Respaldos() {
         </Modal>
       )}
 
-      {claveNueva && (
-        <Modal titulo="Clave de recuperación" onCerrar={() => anotada && cerrarClaveNueva()}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
-            <p style={{ color: "var(--texto)", margin: 0 }}>
-              Anótela en papel y guárdela fuera de este equipo, en un lugar seguro. Es la única
-              forma de abrir un respaldo en otro equipo. <strong>No se vuelve a mostrar.</strong>
-            </p>
-            <div
-              style={{
-                fontFamily: "monospace",
-                fontSize: "1.5rem",
-                letterSpacing: "0.08em",
-                textAlign: "center",
-                padding: "0.75rem",
-                border: "1px dashed var(--borde)",
-                borderRadius: "8px",
-                color: "var(--texto)",
-                userSelect: "all",
-              }}
-            >
-              {claveNueva}
-            </div>
-            <label style={{ display: "flex", gap: "0.5rem", alignItems: "center", color: "var(--texto)" }}>
-              <input type="checkbox" checked={anotada} onChange={(evento) => setAnotada(evento.target.checked)} />
-              Ya la anoté
-            </label>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="boton boton-primario"
-                disabled={!anotada}
-                onClick={cerrarClaveNueva}
-              >
-                Listo
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      {claveNueva && <ClaveRecuperacionModal clave={claveNueva} onListo={cerrarClaveNueva} />}
 
       {restaurando && (
         <RestaurarRespaldoModal

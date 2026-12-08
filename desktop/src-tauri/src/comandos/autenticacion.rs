@@ -22,13 +22,18 @@ pub fn requiere_configuracion_inicial(state: tauri::State<GuiState>) -> Result<b
 /// baratas y el alta toman el candado del núcleo; el hash de Argon2 (lento)
 /// corre entre las dos, sin él. Que ya exista un ROOT se revisa al insertar,
 /// en la misma operación (`crear_root_inicial_con_hash`).
+///
+/// Con el superusuario nace la clave de recuperación de los respaldos: se
+/// guarda, se hace el primer respaldo y se devuelve para mostrarla una sola
+/// vez. Si no se pudo guardar, devuelve `None` (el superusuario ya existe;
+/// Sistema avisa que falta la clave y deja generarla).
 #[tauri::command(async)]
 pub fn crear_root_inicial(
     cedula: String,
     nombre: String,
     password: String,
     state: tauri::State<GuiState>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     let input = CrearRootInicialInput {
         cedula,
         nombre,
@@ -44,7 +49,7 @@ pub fn crear_root_inicial(
         .core()
         .crear_root_inicial_con_hash(input, hash)
         .map_err(mensaje_usuario)?;
-    Ok(())
+    Ok(super::respaldos::clave_inicial(&state))
 }
 
 #[derive(serde::Serialize)]

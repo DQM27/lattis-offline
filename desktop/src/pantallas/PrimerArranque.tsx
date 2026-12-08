@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { crearRootInicial } from "../api";
+import ClaveRecuperacionModal from "./ClaveRecuperacionModal";
 import RestaurarRespaldoModal from "./RestaurarRespaldoModal";
 
 const LARGO_MINIMO_PASSWORD = 8;
@@ -7,7 +8,8 @@ const LARGO_MINIMO_PASSWORD = 8;
 /**
  * Única pantalla cuando la base no tiene usuarios (`requiereConfiguracionInicial`
  * en `App.tsx`): se crea el superusuario (ROOT) de este equipo. Después se
- * inicia sesión con él como con cualquier otro usuario.
+ * inicia sesión con él como con cualquier otro usuario. Con él nace la clave
+ * de recuperación de los respaldos, que se muestra una sola vez.
  */
 export default function PrimerArranque({ onListo }: { onListo: () => void }) {
   const [cedula, setCedula] = useState("");
@@ -17,6 +19,7 @@ export default function PrimerArranque({ onListo }: { onListo: () => void }) {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [restaurando, setRestaurando] = useState(false);
+  const [clave, setClave] = useState<string | null>(null);
 
   const passwordCorta = password.length > 0 && password.length < LARGO_MINIMO_PASSWORD;
   const noCoinciden = confirmar.length > 0 && confirmar !== password;
@@ -32,8 +35,11 @@ export default function PrimerArranque({ onListo }: { onListo: () => void }) {
     setEnviando(true);
     setError(null);
     try {
-      await crearRootInicial(cedula.trim(), nombre.trim(), password);
-      onListo();
+      const claveRecuperacion = await crearRootInicial(cedula.trim(), nombre.trim(), password);
+      // La clave de recuperación nace con el superusuario: sin ella no hay
+      // respaldos. Se muestra antes de pasar al inicio de sesión.
+      if (claveRecuperacion) setClave(claveRecuperacion);
+      else onListo();
     } catch (causa) {
       setError(String(causa));
       setEnviando(false);
@@ -124,6 +130,7 @@ export default function PrimerArranque({ onListo }: { onListo: () => void }) {
           ¿Viene de otro equipo? Restaurar desde un respaldo
         </button>
       </form>
+      {clave && <ClaveRecuperacionModal clave={clave} onListo={onListo} />}
       {restaurando && (
         <RestaurarRespaldoModal claveObligatoria onCerrar={() => setRestaurando(false)} />
       )}

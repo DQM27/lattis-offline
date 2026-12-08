@@ -34,7 +34,13 @@ export function requiereConfiguracionInicial(): Promise<boolean> {
 }
 
 /// Crea el superusuario (ROOT) en una base sin usuarios.
-export function crearRootInicial(cedula: string, nombre: string, password: string): Promise<void> {
+/** Devuelve la clave de recuperación de los respaldos, que nace con el
+ * superusuario; `null` si no se pudo guardar (se genera luego en Sistema). */
+export function crearRootInicial(
+  cedula: string,
+  nombre: string,
+  password: string,
+): Promise<string | null> {
   return invoke("crear_root_inicial", { cedula, nombre, password });
 }
 

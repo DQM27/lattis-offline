@@ -87,6 +87,28 @@ pub fn estado_respaldos(state: tauri::State<GuiState>) -> Result<EstadoRespaldos
     })
 }
 
+/// La clave que nace con el superusuario (ver `crear_root_inicial`): la
+/// genera, la guarda y hace el primer respaldo. `None` si no se pudo
+/// guardar; un primer respaldo fallido sólo se registra (lo reintenta el
+/// respaldo diario).
+pub fn clave_inicial(state: &GuiState) -> Option<String> {
+    let clave = ClaveRecuperacion::generar();
+    if let Err(error) = guardar_clave(&clave) {
+        log::error!("clave de recuperación inicial: {error}");
+        return None;
+    }
+    let primer_respaldo = state.core().respaldar(
+        &carpeta(state.ruta_base_datos()),
+        &clave,
+        MotivoRespaldo::Diario,
+        VERSION_APP,
+    );
+    if let Err(error) = primer_respaldo {
+        log::error!("primer respaldo: {error}");
+    }
+    Some(clave.como_texto().to_owned())
+}
+
 /// Genera y guarda una clave de recuperación nueva y la devuelve para
 /// mostrarla una sola vez. Los respaldos anteriores siguen abriendo sólo con
 /// la clave que tenían.
