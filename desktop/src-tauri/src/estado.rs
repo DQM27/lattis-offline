@@ -77,6 +77,16 @@ impl GuiState {
             .map_err(|error| error.to_string())
     }
 
+    /// Ruta del archivo de la base (para respaldar y restaurar).
+    pub fn ruta_base_datos(&self) -> &std::path::Path {
+        &self.ruta_base_datos
+    }
+
+    /// Clave de la base de este equipo (para recifrar lo que se restaura).
+    pub fn clave_base_datos(&self) -> &[u8; 32] {
+        &self.clave_base_datos
+    }
+
     /// Sesión actual o el error que ya usan todos los comandos que la
     /// necesitan — un solo lugar para ese chequeo repetido.
     pub fn sesion_activa(&self) -> Result<UsuarioSesion, String> {

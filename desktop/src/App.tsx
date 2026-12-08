@@ -65,6 +65,7 @@ import {
   buscarActualizacion,
   cerrarSesion,
   instalarActualizacion,
+  ErrorRespaldoPrevio,
   mostrarVentanaPrincipal,
   requiereConfiguracionInicial,
 } from "./api";
@@ -537,6 +538,7 @@ function Shell({
             exito: "Actualizado — reiniciando…",
             error: (causa) => {
               console.error("actualización:", causa);
+              if (causa instanceof ErrorRespaldoPrevio) return causa.message;
               return "No se pudo actualizar, intente de nuevo más tarde";
             },
           });

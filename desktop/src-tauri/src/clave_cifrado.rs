@@ -139,6 +139,32 @@ fn desproteger(blob: &[u8], ruta_clave: &Path) -> Result<Zeroizing<[u8; 32]>, Er
     Ok(Zeroizing::new(arreglo))
 }
 
+/// Guarda `datos` en `ruta` protegidos con DPAPI (mismo esquema que
+/// `db_key.dat`). Lo usa la clave de recuperación de los respaldos.
+pub fn guardar_protegido(ruta: &Path, datos: &[u8]) -> Result<(), ErrorClaveBaseDatos> {
+    let protegido = proteger(datos)?;
+    guardar_atomico(ruta, &protegido).map_err(|origen| ErrorClaveBaseDatos::Io {
+        ruta: ruta.to_path_buf(),
+        origen,
+    })
+}
+
+/// Lee lo que dejó [`guardar_protegido`]; `None` si el archivo no existe.
+pub fn leer_protegido(ruta: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, ErrorClaveBaseDatos> {
+    match fs::read(ruta) {
+        Ok(blob) => descifrar_dpapi(&blob)
+            .map(|plano| Some(Zeroizing::new(plano)))
+            .ok_or_else(|| ErrorClaveBaseDatos::DesprotegerFallo {
+                ruta: ruta.to_path_buf(),
+            }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(origen) => Err(ErrorClaveBaseDatos::Io {
+            ruta: ruta.to_path_buf(),
+            origen,
+        }),
+    }
+}
+
 /// Nunca `CRYPTPROTECT_LOCAL_MACHINE`: ese flag permitiría que CUALQUIER
 /// usuario de este mismo Windows desprotegiera el blob. Con el scope por
 /// defecto (usuario actual), sólo la cuenta de Windows que ejecutó esto

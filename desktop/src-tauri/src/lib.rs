@@ -16,6 +16,8 @@ mod dto;
 mod errores;
 mod estado;
 mod pdf;
+#[cfg(windows)]
+mod respaldos;
 
 use estado::GuiState;
 
@@ -209,18 +211,51 @@ fn configurar_cierre_de_splash(app: &tauri::App) {
 /// separado de `run()` únicamente para mantenerla bajo el tope de líneas de
 /// Clippy (`too_many_lines`); sin lógica propia, es el mismo arranque que
 /// antes vivía inline.
+/// Toma el candado de instancia. Al reiniciar (después de restaurar o de
+/// actualizar) la ventana anterior puede tardar un momento en soltarlo: se
+/// reintenta unos segundos antes de darse por vencido.
+fn adquirir_instancia(
+    ruta_base_datos: &Path,
+) -> Result<InstanciaGuard, control_acceso::instancia::InstanciaError> {
+    const REINTENTOS: u32 = 20;
+    let mut intento = 1;
+    loop {
+        match InstanciaGuard::adquirir(ruta_base_datos) {
+            Err(control_acceso::instancia::InstanciaError::YaEstaEnEjecucion { .. })
+                if intento < REINTENTOS =>
+            {
+                intento += 1;
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            resultado => return resultado,
+        }
+    }
+}
+
 fn preparar_nucleo() -> (PathBuf, InstanciaGuard, Zeroizing<[u8; 32]>, AppCore) {
     let ruta_base_datos = ruta_base_datos().unwrap_or_else(|error| {
         mostrar_error_fatal_y_salir(&format!(
             "No se pudo resolver la ruta de la base de datos: {error}"
         ))
     });
-    let instancia = InstanciaGuard::adquirir(&ruta_base_datos).unwrap_or_else(|error| {
+    let instancia = adquirir_instancia(&ruta_base_datos).unwrap_or_else(|error| {
         mostrar_error_fatal_y_salir(&format!(
             "No se pudo adquirir el candado de instancia (¿ya hay otra ventana abierta con esta \
              misma base de datos?): {error}"
         ))
     });
+    // Una restauración preparada desde Sistema o desde la primera pantalla
+    // se pone en su lugar ahora, con el candado tomado y antes de abrir la
+    // base (ver `control_acceso::respaldos`).
+    #[cfg(windows)]
+    match control_acceso::respaldos::aplicar_restauracion_pendiente(&ruta_base_datos) {
+        Ok(true) => log::warn!("se restauró un respaldo al arrancar"),
+        Ok(false) => {}
+        Err(error) => mostrar_error_fatal_y_salir(&format!(
+            "No se pudo poner en su lugar el respaldo que se iba a restaurar. La base no se \
+             modificó.\n\n{error}"
+        )),
+    }
     // Clave de la base: nunca hardcodeada ni derivada de un identificador
     // adivinable (Machine GUID, usuario, MAC...) -- 32 bytes aleatorios,
     // generados una sola vez y protegidos en disco con DPAPI (scope del
@@ -312,6 +347,14 @@ fn manejador_de_comandos() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync 
         comandos::importacion::base_lista_para_importar,
         comandos::importacion::importar_desde_nube,
         comandos::funciones::establecer_funcion,
+        comandos::respaldos::estado_respaldos,
+        comandos::respaldos::generar_clave_respaldo,
+        comandos::respaldos::respaldar_ahora,
+        comandos::respaldos::establecer_retencion_respaldos,
+        comandos::respaldos::copiar_respaldo,
+        comandos::respaldos::revisar_respaldo,
+        comandos::respaldos::restaurar_respaldo,
+        comandos::respaldos::respaldar_antes_de_actualizar,
         comandos::personal_kof::listar_encargados_ruta,
         comandos::personal_kof::listar_encargados_ruta_seleccionables,
         comandos::personal_kof::crear_encargado_ruta,
@@ -396,6 +439,8 @@ pub fn run() {
         log::warn!("umbrales de permanencia de PRUEBA activos: {umbrales:?}");
         core.establecer_umbrales_permanencia(umbrales);
     }
+    #[cfg(windows)]
+    respaldos::iniciar_respaldo_diario(ruta_base_datos.clone(), Zeroizing::new(*clave_base_datos));
     let estado = GuiState::new(core, instancia, ruta_base_datos, clave_base_datos);
 
     tauri::Builder::default()

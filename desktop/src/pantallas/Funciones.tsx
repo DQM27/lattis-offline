@@ -8,6 +8,7 @@ import { establecerFuncion, listarFunciones } from "../api/funciones";
 import type { EstadoFuncion, Funcion } from "../api/funciones";
 import { baseListaParaImportar, importarDesdeNube } from "../api/importacion";
 import type { ResumenImportacion } from "../api/importacion";
+import Respaldos from "./Respaldos";
 import { fechaLocalYMD, textoFechaDDMMYYYY } from "../tiempo";
 
 /** Qué hace cada función, dicho para quien la enciende. */
@@ -153,6 +154,7 @@ export default function Funciones() {
           )}
         </section>
       )}
+      <Respaldos />
       {funciones.map((estado) => {
         const { titulo, detalle } = DESCRIPCION_FUNCIONES[estado.funcion];
         return (

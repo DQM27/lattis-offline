@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { crearRootInicial } from "../api";
+import RestaurarRespaldoModal from "./RestaurarRespaldoModal";
 
 const LARGO_MINIMO_PASSWORD = 8;
 
@@ -15,6 +16,7 @@ export default function PrimerArranque({ onListo }: { onListo: () => void }) {
   const [confirmar, setConfirmar] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [restaurando, setRestaurando] = useState(false);
 
   const passwordCorta = password.length > 0 && password.length < LARGO_MINIMO_PASSWORD;
   const noCoinciden = confirmar.length > 0 && confirmar !== password;
@@ -112,7 +114,19 @@ export default function PrimerArranque({ onListo }: { onListo: () => void }) {
         <button type="submit" className="boton boton-primario" disabled={enviando || !completo}>
           {enviando ? "Creando…" : "Crear superusuario"}
         </button>
+
+        <button
+          type="button"
+          className="boton boton-discreto"
+          disabled={enviando}
+          onClick={() => setRestaurando(true)}
+        >
+          ¿Viene de otro equipo? Restaurar desde un respaldo
+        </button>
       </form>
+      {restaurando && (
+        <RestaurarRespaldoModal claveObligatoria onCerrar={() => setRestaurando(false)} />
+      )}
     </div>
   );
 }
