@@ -13,6 +13,7 @@ pub mod instancia;
 pub mod lenguaje_comandos;
 pub mod mensajes;
 pub mod models;
+pub mod respaldos;
 pub mod services;
 pub mod texto;
 pub mod tiempo;

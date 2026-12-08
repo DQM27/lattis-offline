@@ -28,6 +28,7 @@ mod historial;
 mod importacion;
 mod personal_kof;
 mod proveedores;
+mod respaldos;
 mod tenedores_gafete;
 mod unidad_de_trabajo;
 mod usuarios;

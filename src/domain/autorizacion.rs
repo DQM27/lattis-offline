@@ -28,6 +28,8 @@ pub enum Operacion {
     GestionarFunciones,
     /// Primera carga de datos desde la versión en línea. Sólo Root.
     ImportarDatos,
+    /// Respaldar a mano, copiar, restaurar y ajustar la retención. Sólo Root.
+    GestionarRespaldos,
 }
 
 impl RolUsuario {
@@ -42,7 +44,9 @@ impl RolUsuario {
             | Operacion::GestionarUsuarios => {
                 matches!(self, Self::Root | Self::Administrador)
             }
-            Operacion::GestionarFunciones | Operacion::ImportarDatos => self == Self::Root,
+            Operacion::GestionarFunciones
+            | Operacion::ImportarDatos
+            | Operacion::GestionarRespaldos => self == Self::Root,
         }
     }
 

@@ -5,7 +5,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use crate::texto::plegar_para_busqueda;
 use crate::tiempo::{local_costa_rica_a_utc, parsear_utc, serializar_utc};
 
-pub const SCHEMA_VERSION: i64 = 66;
+pub const SCHEMA_VERSION: i64 = 67;
 
 /// Identifica un archivo `SQLite` como propio de Control Acceso (bytes de
 /// "BRIS" como entero de 32 bits). `0` es el valor que trae por defecto
@@ -488,6 +488,11 @@ fn aplicar_migraciones_posteriores_a_52(
     if *version == 65 {
         aplicar_migracion_66(connection)?;
         *version = 66;
+    }
+
+    if *version == 66 {
+        aplicar_migracion_67(connection)?;
+        *version = 67;
     }
 
     Ok(())
@@ -1124,6 +1129,16 @@ fn aplicar_migracion_66(connection: &Connection) -> Result<(), SchemaError> {
     let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
     transaction.execute_batch(MIGRACION_66)?;
     transaction.execute_batch("PRAGMA user_version = 66")?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Cuántos respaldos locales se guardan (`retencion_respaldos`), de fábrica
+/// 7 días, 4 semanas y 12 meses.
+fn aplicar_migracion_67(connection: &Connection) -> Result<(), SchemaError> {
+    let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate)?;
+    transaction.execute_batch(MIGRACION_67)?;
+    transaction.execute_batch("PRAGMA user_version = 67")?;
     transaction.commit()?;
     Ok(())
 }
@@ -1833,3 +1848,4 @@ const MIGRACION_63: &str = include_str!("migraciones/migracion_63.sql");
 const MIGRACION_64: &str = include_str!("migraciones/migracion_64.sql");
 const MIGRACION_65: &str = include_str!("migraciones/migracion_65.sql");
 const MIGRACION_66: &str = include_str!("migraciones/migracion_66.sql");
+const MIGRACION_67: &str = include_str!("migraciones/migracion_67.sql");

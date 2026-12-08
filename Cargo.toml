@@ -30,6 +30,8 @@ chrono-tz = "0.10.4"
 rusqlite = { version = "0.40.2", default-features = false, features = ["functions"] }
 argon2 = "0.6"
 rand_core = { version = "0.6", features = ["getrandom"] }
+# Borra de memoria la clave de recuperación de los respaldos al soltarla.
+zeroize = "1"
 rust_xlsxwriter = { version = "0.100.0", features = ["chrono", "constant_memory"] }
 tempfile = "3"
 thiserror = "2"

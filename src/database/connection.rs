@@ -127,6 +127,13 @@ pub fn aplicar_clave(connection: &Connection, clave: &[u8; 32]) -> rusqlite::Res
     connection.pragma_update(None, "key", format!("x'{}'", clave_a_hex(clave)))
 }
 
+/// Cambia la clave de una base ya abierta (con su clave) por `clave`, con
+/// el mismo formato que [`aplicar_clave`]. `SQLite3MC` no recifra en modo
+/// WAL: quien llama deja antes `journal_mode` en otro modo.
+pub fn recifrar(connection: &Connection, clave: &[u8; 32]) -> rusqlite::Result<()> {
+    connection.pragma_update(None, "rekey", format!("x'{}'", clave_a_hex(clave)))
+}
+
 fn abrir_conexion(
     path: impl AsRef<Path>,
     clave: Option<&[u8; 32]>,

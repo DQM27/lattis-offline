@@ -149,6 +149,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "winresource",
+ "zeroize",
 ]
 
 [[package]]
