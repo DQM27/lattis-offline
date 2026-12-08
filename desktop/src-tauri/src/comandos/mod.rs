@@ -50,6 +50,7 @@ pub mod funciones;
 pub mod gafetes;
 pub mod gafetes_provisionales;
 pub mod historial;
+pub mod importacion;
 pub mod ingresos;
 pub mod personal_kof;
 pub mod praind;

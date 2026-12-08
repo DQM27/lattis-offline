@@ -17,4 +17,5 @@ export * from "./historial";
 export * from "./ingresos";
 export * from "./personalKof";
 export * from "./funciones";
+export * from "./importacion";
 export * from "./usuarios";

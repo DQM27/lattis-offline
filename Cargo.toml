@@ -8,7 +8,7 @@ license = "MIT"
 [features]
 default = []
 dev-auth = []
-serde = ["dep:serde", "chrono/serde", "control_acceso_reglas/serde"]
+serde = ["dep:serde", "dep:serde_json", "chrono/serde", "control_acceso_reglas/serde"]
 
 [dependencies]
 # Reglas de negocio puras (`reglas/`): sin base de datos, sin red.
@@ -40,6 +40,8 @@ thiserror = "2"
 # sola, sólo habilita el macro para el crate compartido.
 log = "0.4"
 serde = { version = "1", features = ["derive"], optional = true }
+# Sólo para leer la primera carga desde la nube (`importacion::nube`).
+serde_json = { version = "1", optional = true }
 
 [build-dependencies]
 winresource = "0.1"

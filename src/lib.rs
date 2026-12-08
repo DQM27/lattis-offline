@@ -2,6 +2,9 @@ pub mod application;
 pub mod database;
 pub mod domain;
 pub mod historial;
+// Primera carga desde la versión en línea (lee JSON).
+#[cfg(feature = "serde")]
+pub mod importacion;
 pub mod instancia;
 // Sin feature gate a propósito: parser+resolver+ContextState no dependían de
 // terminal -- huérfano desde que se retiraron CLI/TUI (2026-09-12, código en

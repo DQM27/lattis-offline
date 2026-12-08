@@ -317,7 +317,7 @@ const TODAS_LAS_SECCIONES: {
   { id: "gafetes", etiqueta: "Gafetes", Icono: IdCard },
   { id: "personalKof", etiqueta: "Personal KOF", Icono: Truck, permiso: "personalKof" },
   { id: "usuarios", etiqueta: "Usuarios", Icono: UserCog, permiso: "usuarios" },
-  { id: "funciones", etiqueta: "Funciones", Icono: ToggleRight, permiso: "funciones" },
+  { id: "funciones", etiqueta: "Sistema", Icono: ToggleRight, permiso: "funciones" },
   // El manual de uso, también con F1 desde cualquier pantalla.
   { id: "ayuda", etiqueta: "Ayuda", Icono: CircleQuestionMark },
   // "Por correo", "Proveedores" y "KOF" ya no son secciones: se registran desde

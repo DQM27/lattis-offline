@@ -1,10 +1,13 @@
 import { useCallback, useState } from "react";
+import { open } from "@tauri-apps/plugin-dialog";
 import { avisos } from "../avisos/avisos";
 import Modal from "../componentes/Modal";
 import { useCargaAlCambiar } from "../componentes/useCargaAlCambiar";
 import { useBarraEstado } from "../contexto/BarraEstadoContexto";
 import { establecerFuncion, listarFunciones } from "../api/funciones";
 import type { EstadoFuncion, Funcion } from "../api/funciones";
+import { baseListaParaImportar, importarDesdeNube } from "../api/importacion";
+import type { ResumenImportacion } from "../api/importacion";
 import { fechaLocalYMD, textoFechaDDMMYYYY } from "../tiempo";
 
 /** Qué hace cada función, dicho para quien la enciende. */
@@ -28,6 +31,19 @@ function textoUltimoCambio(estado: EstadoFuncion): string {
   return `Último cambio: ${estado.cambiada_por}, ${textoFechaDDMMYYYY(fechaLocalYMD(estado.cambiada_en))} ${hora}`;
 }
 
+/** Lo importado, en el orden en que se lee mejor. */
+function lineasResumen(resumen: ResumenImportacion): string[] {
+  return [
+    `${resumen.contratistas} contratistas (${resumen.contratistas_sin_acceso} con la marca «sin acceso»)`,
+    `${resumen.empresas} empresas y ${resumen.empresas_proveedor} empresas proveedoras`,
+    `${resumen.ingresos} ingresos de contratistas (${resumen.ingresos_abiertos} siguen adentro)`,
+    `${resumen.ingresos_proveedor} ingresos de proveedores y ${resumen.ingresos_correo} por correo`,
+    `${resumen.personal_kof} Personal KOF y ${resumen.prestamos_kof} préstamos de gafete KOF`,
+    `${resumen.gafetes} gafetes`,
+    `${resumen.usuarios} usuarios (sin clave: dele a cada uno una temporal desde Usuarios)`,
+  ];
+}
+
 /**
  * Funciones que se encienden o apagan para todo el sistema. Sólo Root llega
  * acá (ver `permiso` en App.tsx); el núcleo lo vuelve a verificar
@@ -38,14 +54,19 @@ export default function Funciones() {
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState<Funcion | null>(null);
   const [porConfirmar, setPorConfirmar] = useState<EstadoFuncion | null>(null);
+  const [puedeImportar, setPuedeImportar] = useState(false);
+  const [importando, setImportando] = useState(false);
+  const [resumen, setResumen] = useState<ResumenImportacion | null>(null);
 
   useBarraEstado(cargando ? "Cargando…" : `${funciones.length} función(es)`);
 
   const recargar = useCallback((estaVigente: () => boolean = () => true) => {
     setCargando(true);
-    return listarFunciones()
-      .then((datos) => {
-        if (estaVigente()) setFunciones(datos);
+    return Promise.all([listarFunciones(), baseListaParaImportar()])
+      .then(([datos, lista]) => {
+        if (!estaVigente()) return;
+        setFunciones(datos);
+        setPuedeImportar(lista);
       })
       .finally(() => {
         if (estaVigente()) setCargando(false);
@@ -69,8 +90,69 @@ export default function Funciones() {
     }
   }
 
+  async function importar() {
+    const carpeta = await open({
+      directory: true,
+      title: "Carpeta con los datos de la versión en línea",
+    });
+    if (typeof carpeta !== "string") return;
+    setImportando(true);
+    try {
+      setResumen(await importarDesdeNube(carpeta));
+      avisos.exito("Datos importados");
+    } catch (error) {
+      avisos.error(error);
+    } finally {
+      setImportando(false);
+      recargar();
+    }
+  }
+
   return (
     <div className="pantalla-cuerpo" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      {(puedeImportar || resumen) && (
+        <section
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "0.5rem",
+            padding: "1rem",
+            border: "1px solid var(--borde)",
+            borderRadius: "8px",
+            maxWidth: "48rem",
+          }}
+        >
+          <strong style={{ color: "var(--texto)" }}>Importar datos de la versión en línea</strong>
+          {resumen ? (
+            <>
+              <span style={{ color: "var(--texto)" }}>Se importó:</span>
+              <ul style={{ margin: 0, color: "var(--texto)" }}>
+                {lineasResumen(resumen).map((linea) => (
+                  <li key={linea}>{linea}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <>
+              <span style={{ color: "var(--texto)" }}>
+                Elija la carpeta con los archivos exportados (una tabla por archivo,
+                «contratistas.jsonl», «ingresos.jsonl», …). Se importa todo o nada, y sólo
+                mientras la base no tenga datos.
+              </span>
+              <div>
+                <button
+                  type="button"
+                  className="boton boton-primario"
+                  disabled={importando}
+                  onClick={importar}
+                >
+                  {importando ? "Importando…" : "Elegir carpeta e importar"}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
       {funciones.map((estado) => {
         const { titulo, detalle } = DESCRIPCION_FUNCIONES[estado.funcion];
         return (

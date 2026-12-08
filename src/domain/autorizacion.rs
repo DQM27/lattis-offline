@@ -26,6 +26,8 @@ pub enum Operacion {
     GestionarUsuarios,
     /// Encender o apagar funciones opcionales (tabla `funciones`). Sólo Root.
     GestionarFunciones,
+    /// Primera carga de datos desde la versión en línea. Sólo Root.
+    ImportarDatos,
 }
 
 impl RolUsuario {
@@ -40,7 +42,7 @@ impl RolUsuario {
             | Operacion::GestionarUsuarios => {
                 matches!(self, Self::Root | Self::Administrador)
             }
-            Operacion::GestionarFunciones => self == Self::Root,
+            Operacion::GestionarFunciones | Operacion::ImportarDatos => self == Self::Root,
         }
     }
 

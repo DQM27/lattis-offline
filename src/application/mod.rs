@@ -24,6 +24,8 @@ mod catalogos;
 mod gafetes;
 mod gafetes_provisionales;
 mod historial;
+#[cfg(feature = "serde")]
+mod importacion;
 mod personal_kof;
 mod proveedores;
 mod tenedores_gafete;

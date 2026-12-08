@@ -69,3 +69,6 @@ packaging/msix/*.msix
 
 # Configuración local de Claude Code (permisos y lanzadores personales)
 .claude/
+
+# Datos reales del cliente (exportación de la nube): nunca al repositorio.
+/datos/
