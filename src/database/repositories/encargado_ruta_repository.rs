@@ -1,6 +1,5 @@
 use rusqlite::{Connection, Row, params};
 
-use crate::database::cola_salida;
 use crate::database::error::DatabaseError;
 use crate::database::identificador::generar_uuid_v4;
 use crate::models::encargado_ruta::EncargadoRuta;
@@ -43,18 +42,6 @@ impl<'a> SqliteEncargadoRutaRepository<'a> {
     pub fn new(connection: &'a Connection) -> Self {
         Self { connection }
     }
-
-    fn encolar_actualizacion(&self, id: i64) -> Result<(), DatabaseError> {
-        let uuid: Option<String> = self.connection.query_row(
-            "SELECT uuid FROM encargados_ruta WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        if let Some(uuid) = uuid {
-            cola_salida::encolar(self.connection, "encargado_ruta", &uuid, "actualizar")?;
-        }
-        Ok(())
-    }
 }
 
 fn convertir_fila(row: &Row) -> rusqlite::Result<EncargadoRuta> {
@@ -95,7 +82,6 @@ impl EncargadoRutaRepository for SqliteEncargadoRutaRepository<'_> {
         )?;
 
         let id = self.connection.last_insert_rowid();
-        cola_salida::encolar(self.connection, "encargado_ruta", &uuid, "crear")?;
 
         Ok(id)
     }
@@ -141,7 +127,7 @@ impl EncargadoRutaRepository for SqliteEncargadoRutaRepository<'_> {
             ],
         )?;
 
-        self.encolar_actualizacion(encargado.id)
+        Ok(())
     }
 
     fn listar(&self, solo_activos: bool) -> Result<Vec<EncargadoRuta>, DatabaseError> {

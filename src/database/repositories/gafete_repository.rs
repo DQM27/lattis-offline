@@ -7,7 +7,6 @@
 
 use rusqlite::{Connection, Row, params};
 
-use crate::database::cola_salida;
 use crate::database::error::DatabaseError;
 use crate::database::identificador::generar_uuid_v4;
 use crate::models::gafete::{EstadoGafete, Gafete, PortadorGafete, TipoGafete};
@@ -59,18 +58,6 @@ fn convertir_fila(row: &Row) -> rusqlite::Result<Gafete> {
 const SELECT_GAFETE: &str = "SELECT id, numero, tipo, estado, contratista_portador_id, \
      encargado_portador_id, proveedor_portador_id FROM gafetes";
 
-fn encolar_actualizacion(connection: &Connection, id: i64) -> Result<(), DatabaseError> {
-    let uuid: Option<String> = connection.query_row(
-        "SELECT uuid FROM gafetes WHERE id = ?1",
-        params![id],
-        |row| row.get(0),
-    )?;
-    if let Some(uuid) = uuid {
-        cola_salida::encolar(connection, "gafete", &uuid, "actualizar")?;
-    }
-    Ok(())
-}
-
 impl GafeteRepository for SqliteGafeteRepository<'_> {
     fn crear(&self, numero: i64, tipo: TipoGafete) -> Result<i64, DatabaseError> {
         let uuid = generar_uuid_v4();
@@ -79,10 +66,7 @@ impl GafeteRepository for SqliteGafeteRepository<'_> {
             params![numero, tipo.as_str_sql(), uuid],
         )?;
 
-        // Capturado antes de encolar: `last_insert_rowid()` refleja el
-        // último INSERT de la conexión, y encolar hace el suyo propio.
         let id = self.connection.last_insert_rowid();
-        cola_salida::encolar(self.connection, "gafete", &uuid, "crear")?;
 
         Ok(id)
     }
@@ -123,7 +107,7 @@ impl GafeteRepository for SqliteGafeteRepository<'_> {
                 "UPDATE gafetes SET estado = 'PERDIDO' WHERE id = ?1",
                 params![id],
             )?;
-            return encolar_actualizacion(self.connection, id);
+            return Ok(());
         };
         match portador {
             PortadorGafete::Contratista(contratista_id) => self.connection.execute(
@@ -139,7 +123,7 @@ impl GafeteRepository for SqliteGafeteRepository<'_> {
                 params![registro_ingreso_proveedor_id, id],
             ),
         }?;
-        encolar_actualizacion(self.connection, id)
+        Ok(())
     }
 
     fn quitar_responsable(&self, id: i64) -> Result<(), DatabaseError> {
@@ -149,7 +133,7 @@ impl GafeteRepository for SqliteGafeteRepository<'_> {
                 encargado_portador_id = NULL, proveedor_portador_id = NULL WHERE id = ?1",
             params![id],
         )?;
-        encolar_actualizacion(self.connection, id)
+        Ok(())
     }
 
     fn recuperar(&self, id: i64) -> Result<(), DatabaseError> {
@@ -159,7 +143,7 @@ impl GafeteRepository for SqliteGafeteRepository<'_> {
                 encargado_portador_id = NULL, proveedor_portador_id = NULL WHERE id = ?1",
             params![id],
         )?;
-        encolar_actualizacion(self.connection, id)
+        Ok(())
     }
 
     fn deuda_de_contratista(&self, contratista_id: i64) -> Result<Vec<i64>, DatabaseError> {

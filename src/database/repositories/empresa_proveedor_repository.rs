@@ -9,7 +9,6 @@
 
 use rusqlite::{Connection, Row, params};
 
-use crate::database::cola_salida;
 use crate::database::error::DatabaseError;
 use crate::database::identificador::generar_uuid_v4;
 use crate::models::empresa_proveedor::EmpresaProveedor;
@@ -56,18 +55,6 @@ impl<'a> SqliteEmpresaProveedorRepository<'a> {
     pub fn new(connection: &'a Connection) -> Self {
         Self { connection }
     }
-
-    fn encolar_actualizacion(&self, id: i64) -> Result<(), DatabaseError> {
-        let uuid: Option<String> = self.connection.query_row(
-            "SELECT uuid FROM empresas_proveedor WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        if let Some(uuid) = uuid {
-            cola_salida::encolar(self.connection, "empresa_proveedor", &uuid, "actualizar")?;
-        }
-        Ok(())
-    }
 }
 
 fn convertir_fila(row: &Row) -> rusqlite::Result<EmpresaProveedor> {
@@ -92,10 +79,7 @@ impl EmpresaProveedorRepository for SqliteEmpresaProveedorRepository<'_> {
             params![empresa.nombre, i64::from(empresa.activo), uuid],
         )?;
 
-        // Capturado antes de encolar: `last_insert_rowid()` refleja el
-        // último INSERT de la conexión, y encolar hace el suyo propio.
         let id = self.connection.last_insert_rowid();
-        cola_salida::encolar(self.connection, "empresa_proveedor", &uuid, "crear")?;
 
         Ok(id)
     }
@@ -127,7 +111,7 @@ impl EmpresaProveedorRepository for SqliteEmpresaProveedorRepository<'_> {
             "UPDATE empresas_proveedor SET activo = ?1 WHERE id = ?2",
             params![i64::from(activo), id],
         )?;
-        self.encolar_actualizacion(id)
+        Ok(())
     }
 
     fn listar(&self, solo_activos: bool) -> Result<Vec<EmpresaProveedor>, DatabaseError> {

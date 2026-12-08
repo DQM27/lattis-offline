@@ -11,7 +11,6 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Row, named_params, params};
 
-use crate::database::cola_salida;
 use crate::database::error::DatabaseError;
 use crate::database::identificador::generar_uuid_v4;
 use crate::models::prestamo_gafete_provisional::{
@@ -143,15 +142,7 @@ impl PrestamoGafeteProvisionalRepository for SqlitePrestamoGafeteProvisionalRepo
             return Err(DatabaseError::Sqlite(rusqlite::Error::QueryReturnedNoRows));
         }
 
-        // Capturado antes de encolar: `last_insert_rowid()` refleja el
-        // último INSERT de la conexión, y encolar hace el suyo propio.
         let id = self.connection.last_insert_rowid();
-        cola_salida::encolar(
-            self.connection,
-            "prestamo_gafete_provisional",
-            &uuid,
-            "crear",
-        )?;
 
         Ok(id)
     }
@@ -221,18 +212,6 @@ impl PrestamoGafeteProvisionalRepository for SqlitePrestamoGafeteProvisionalRepo
         if filas_afectadas == 0 {
             return Err(DatabaseError::PrestamoGafeteProvisionalNoActivo);
         }
-
-        let uuid: String = self.connection.query_row(
-            "SELECT uuid FROM prestamos_gafete_provisional WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        cola_salida::encolar(
-            self.connection,
-            "prestamo_gafete_provisional",
-            &uuid,
-            "cerrar",
-        )?;
 
         Ok(())
     }
