@@ -7,9 +7,7 @@ use crate::database::repositories::contratista_repository::SqliteContratistaRepo
 use crate::database::repositories::empresa_repository::SqliteEmpresaRepository;
 use crate::database::repositories::gafete_repository::SqliteGafeteRepository;
 use crate::database::repositories::registro_ingreso_repository::SqliteRegistroIngresoRepository;
-use crate::domain::permanencia::{
-    NivelPermanencia, ResumenPermanencia, nivel_de_permanencia, resumir_permanencia,
-};
+use crate::domain::permanencia::{NivelPermanencia, ResumenPermanencia, resumir_permanencia};
 use crate::domain::resultado_acceso::ResultadoAcceso;
 use crate::services::autenticacion_service::UsuarioSesion;
 use crate::services::error::RegistroIngresoServiceError;
@@ -17,7 +15,7 @@ use crate::services::registro_ingreso_service::{
     BloqueoIngreso, ListaIngresosActivosResumen, PreparacionIngreso,
     RegistroIngresoConsultaService, RegistroIngresoService, ResultadoRegistroEntrada,
 };
-use crate::tiempo::{fecha_costa_rica, parsear_utc};
+use crate::tiempo::fecha_costa_rica;
 
 use super::AppCore;
 use super::unidad_de_trabajo::en_savepoint;
@@ -175,22 +173,6 @@ impl AppCore {
     ) -> Result<ListaIngresosActivosResumen, RegistroIngresoServiceError> {
         RegistroIngresoConsultaService::new(&SqliteIngresosQuery::new(&self.connection))
             .listar_activos(filtro, self.reloj.ahora_utc(), self.umbrales_permanencia)
-    }
-
-    /// Nivel de permanencia de un ingreso por su hora de entrada en texto (los
-    /// ingresos abiertos en otro dispositivo llegan así desde la caché de la
-    /// nube), con el reloj y los umbrales de este núcleo. Una hora que no se
-    /// puede leer cuenta como normal: mejor no alertar que alertar sin saber.
-    pub fn nivel_permanencia_de_entrada(&self, hora_entrada: &str) -> NivelPermanencia {
-        match parsear_utc(hora_entrada) {
-            Ok(ingreso) => {
-                nivel_de_permanencia(ingreso, self.reloj.ahora_utc(), self.umbrales_permanencia)
-            }
-            Err(error) => {
-                log::warn!("permanencia: hora de entrada ilegible ({hora_entrada}): {error}");
-                NivelPermanencia::Normal
-            }
-        }
     }
 
     /// Cuánta gente lleva más de 12 h (aviso) y más de 14 h (crítico) adentro.

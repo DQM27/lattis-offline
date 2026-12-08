@@ -301,10 +301,6 @@ impl ContratistasQuery for SqliteContratistasQuery<'_> {
                     FROM registro_ingresos AS r
                     WHERE r.contratista_id = c.id
                       AND r.fecha_hora_salida IS NULL
-                ) OR EXISTS (
-                    SELECT 1
-                    FROM ingresos_remotos AS rr
-                    WHERE rr.contratista_cedula = c.cedula
                 ),
                 c.praind_foto IS NOT NULL
              {CONTRATISTAS_FROM} {where_sql}

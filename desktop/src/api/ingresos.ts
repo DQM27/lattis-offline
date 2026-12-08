@@ -54,13 +54,6 @@ export interface PreparacionIngreso {
   resultado_acceso: ResultadoAcceso;
   requiere_gafete: boolean;
   tiene_ingreso_activo: boolean;
-  /** Nombre del sitio donde este contratista tiene un ingreso abierto AHORA
-   * MISMO, si es otro distinto de este (`docs/pendientes.md`, "Chequeo
-   * cruzado de ingresos abiertos entre sitios"). Chequeo remoto de mejor
-   * esfuerzo — `null` también cuando no hubo forma de verificar (sin
-   * conexión, tardó demasiado), no sólo cuando de verdad no hay conflicto;
-   * en ese caso el registro sigue local, tal como offline. */
-  activo_en_otro_sitio: string | null;
   /** Números de gafete que este contratista debe actualmente
    * (`docs/plan-gafetes.md`) — puramente informativo, no bloquea el
    * ingreso. */

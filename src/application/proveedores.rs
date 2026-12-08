@@ -228,13 +228,10 @@ impl AppCore {
         IngresoProveedorService::new(&registros, &empresas, &gafetes).listar_activos()
     }
 
-    /// Regla: una cédula no puede tener dos ingresos de proveedor abiertos
-    /// en el mismo sitio. Mira los de este equipo y los del otro
-    /// dispositivo del sitio (caché `ingresos_proveedor_remotos`, que llena
-    /// la sincronización). El registro local vuelve a chequear lo suyo
+    /// Regla: una cédula no puede tener dos ingresos de proveedor abiertos.
+    /// El registro vuelve a chequearlo
     /// (`IngresoProveedorService::registrar_ingreso` → `IngresoActivo`);
-    /// esto es para avisar antes, mientras se tipea la cédula, y para
-    /// frenar el caso del otro dispositivo, que el registro local no ve.
+    /// esto es para avisar antes, mientras se tipea la cédula.
     pub fn proveedor_con_ingreso_activo_en_sitio(
         &self,
         cedula: &str,
@@ -247,18 +244,7 @@ impl AppCore {
         };
         let cedula = cedula.as_str();
         let registros = SqliteRegistroIngresoProveedorRepository::new(&self.connection);
-        if registros.buscar_ingreso_activo(cedula)?.is_some() {
-            return Ok(true);
-        }
-        self.connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM ingresos_proveedor_remotos
-                 WHERE NORMALIZAR_CEDULA(cedula) = ?1)",
-                [cedula],
-                |fila| fila.get(0),
-            )
-            .map_err(DatabaseError::from)
-            .map_err(IngresoProveedorServiceError::Database)
+        Ok(registros.buscar_ingreso_activo(cedula)?.is_some())
     }
 
     /// La otra vía (contratista o por correo) por la que esta cédula ya está
@@ -373,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn proveedor_con_ingreso_activo_mira_local_y_otro_dispositivo() {
+    fn proveedor_con_ingreso_activo_ve_la_cedula_en_cualquier_formato() {
         let (core, actor, empresa_id) = nucleo_con_usuario_empresa_y_gafete();
         assert!(
             !core
@@ -388,20 +374,6 @@ mod tests {
                 .unwrap()
         );
 
-        core.connection
-            .execute(
-                "INSERT INTO ingresos_proveedor_remotos (uuid, sitio_id, cedula, nombre,
-                     empresa_nombre, placa, gafete_numero, hora_entrada,
-                     usuario_entrada_nombre, dispositivo_entrada_id, actualizado_en)
-                 VALUES ('u1', 's1', '2-2222-2222', 'Ana', 'Maika', NULL, 8,
-                     '2026-09-16T11:00:00Z', 'Otro', 'd2', '2026-09-16T11:00:00Z')",
-                [],
-            )
-            .unwrap();
-        assert!(
-            core.proveedor_con_ingreso_activo_en_sitio("2-2222-2222")
-                .unwrap()
-        );
         assert!(
             !core
                 .proveedor_con_ingreso_activo_en_sitio("3-3333-3333")

@@ -5,7 +5,6 @@ use control_acceso::{
     application::{AppCore, ExportarHistorialError, exportar_tabla_xlsx},
     database::{queries::ingresos::FiltroHistorial, schema::initialize_database},
     historial::{ColumnaHistorial, exportacion::ColumnaTabla},
-    models::{medio_ingreso::MedioIngreso, tipo_ingreso::TipoIngreso},
     tiempo::serializar_utc,
 };
 
@@ -25,29 +24,6 @@ fn uuid_local(numero: usize) -> String {
 
 fn uuids(valores: &[&str]) -> Vec<String> {
     valores.iter().map(|valor| (*valor).to_owned()).collect()
-}
-
-/// Un movimiento de otro dispositivo del sitio, tal como lo deja
-/// `recibir_historial_del_sitio` en `historial_sitio`. `tipo`/`medio` en
-/// `None` reproducen filas viejas sincronizadas antes de que la nube
-/// cargara esas columnas.
-fn insertar_remoto(
-    connection: &Connection,
-    uuid: &str,
-    hora_entrada: chrono::DateTime<Utc>,
-    tipo: Option<&str>,
-    medio: Option<&str>,
-) {
-    connection
-        .execute(
-            "INSERT INTO historial_sitio(uuid,sitio_id,contratista_cedula,contratista_nombre,\
-             empresa_nombre,tipo_ingreso,medio_ingreso,hora_entrada,hora_salida,gafete_numero,\
-             usuario_entrada_nombre,usuario_salida_nombre,dispositivo_entrada_id,actualizado_en) \
-             VALUES (?1,'sitio-1','00202','Beto Rojas','Brisas',?2,?3,?4,NULL,3,\
-             'Celular',NULL,'disp-movil',?4)",
-            params![uuid, tipo, medio, serializar_utc(hora_entrada)],
-        )
-        .unwrap();
 }
 
 fn core_con_movimientos(cantidad: usize) -> AppCore {
@@ -211,107 +187,6 @@ fn movimientos_en_orden_omite_uuids_inexistentes() {
 
     let resultantes: Vec<String> = movimientos.into_iter().map(|m| m.uuid).collect();
     assert_eq!(resultantes, uuids(&["local-3", "local-1"]));
-}
-
-/// Bug reportado por el usuario 2026-09-23: Excel/PDF sólo traían los
-/// ingresos registrados en esta PC, los de otro dispositivo del sitio
-/// (`historial_sitio`) quedaban afuera aunque se vieran en la grilla.
-#[test]
-fn movimientos_en_orden_incluye_movimientos_de_otro_dispositivo() {
-    let connection = conexion_con_movimientos(3);
-    insertar_remoto(
-        &connection,
-        "remoto-1",
-        instante(21, 10),
-        Some("SWAT"),
-        Some("VEHICULO"),
-    );
-    // Fila vieja sin tipo/medio: igual sale, sin inventar valores.
-    insertar_remoto(&connection, "remoto-2", instante(22, 10), None, None);
-    let core = AppCore::new(connection);
-    let filtro = FiltroHistorial::nuevo(instante(1, 0), instante(31, 23));
-    let seleccion = uuids(&["remoto-2", "local-1", "remoto-1"]);
-
-    let movimientos = core.movimientos_en_orden(&filtro, &seleccion).unwrap();
-
-    let resultantes: Vec<String> = movimientos.iter().map(|m| m.uuid.clone()).collect();
-    assert_eq!(resultantes, seleccion);
-    assert_eq!(movimientos[0].tipo_ingreso, None);
-    assert_eq!(movimientos[0].medio_ingreso, None);
-    assert_eq!(movimientos[2].tipo_ingreso, Some(TipoIngreso::Swat));
-    assert_eq!(movimientos[2].medio_ingreso, Some(MedioIngreso::Vehiculo));
-    assert_eq!(movimientos[2].contratista_nombre, "Beto Rojas");
-}
-
-/// `historial_sitio` también refleja los movimientos de ESTE dispositivo
-/// (respaldo ante reinstalación) — para esos manda la fila local, y nunca
-/// deben salir duplicados en el archivo.
-#[test]
-fn movimientos_completos_mezcla_remotos_sin_duplicar_los_propios() {
-    let connection = conexion_con_movimientos(2);
-    insertar_remoto(
-        &connection,
-        "local-1",
-        instante(20, 8),
-        Some("PRAIND"),
-        Some("CAMINANDO"),
-    );
-    insertar_remoto(
-        &connection,
-        "remoto-1",
-        instante(25, 10),
-        Some("PRAIND"),
-        Some("CAMINANDO"),
-    );
-    let core = AppCore::new(connection);
-    let filtro = FiltroHistorial::nuevo(instante(1, 0), instante(31, 23));
-
-    let movimientos = core.movimientos_completos(&filtro).unwrap();
-
-    let resultantes: Vec<String> = movimientos.iter().map(|m| m.uuid.clone()).collect();
-    // Más nuevo primero, igual que la grilla.
-    assert_eq!(resultantes[0], "remoto-1");
-    assert_eq!(resultantes.len(), 3);
-    let propio = movimientos.iter().find(|m| m.uuid == "local-1").unwrap();
-    assert_eq!(propio.contratista_nombre, "Ana Solano");
-}
-
-/// El camino sin recorte (`uuids: None`, rango truncado en la GUI) también
-/// incluye lo de otros dispositivos, sin duplicar los propios.
-#[test]
-fn exportar_todo_el_rango_incluye_movimientos_de_otro_dispositivo() {
-    let connection = conexion_con_movimientos(4);
-    insertar_remoto(
-        &connection,
-        "local-2",
-        instante(20, 8),
-        Some("PRAIND"),
-        Some("CAMINANDO"),
-    );
-    insertar_remoto(
-        &connection,
-        "remoto-1",
-        instante(21, 10),
-        Some("PRAIND"),
-        Some("CAMINANDO"),
-    );
-    insertar_remoto(
-        &connection,
-        "remoto-fuera",
-        instante(1, 0) - chrono::Duration::days(1),
-        None,
-        None,
-    );
-    let core = AppCore::new(connection);
-    let filtro = FiltroHistorial::nuevo(instante(1, 0), instante(31, 23));
-    let directorio = tempfile::tempdir().unwrap();
-    let destino = directorio.path().join("historial.xlsx");
-
-    let exportados = core
-        .exportar_historial(&filtro, &[ColumnaHistorial::Nombre], &destino)
-        .unwrap();
-
-    assert_eq!(exportados, 5);
 }
 
 /// Tabla genérica (historial de proveedores y de KOF en escritorio): arma

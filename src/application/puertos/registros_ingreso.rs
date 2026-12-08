@@ -16,16 +16,8 @@ pub trait RegistroIngresoRepository {
         contratista_id: i64,
     ) -> Result<Option<RegistroIngreso>, DatabaseError>;
 
-    /// ¿El otro dispositivo del sitio tiene abierto un ingreso con esta
-    /// cédula? Lee la caché `ingresos_remotos` (la llena la sincronización;
-    /// nunca incluye lo que ya vive en `registro_ingresos` de este equipo).
-    fn cedula_con_ingreso_abierto_en_otro_dispositivo(
-        &self,
-        cedula: &str,
-    ) -> Result<bool, DatabaseError>;
-
     /// ¿Esta cédula ya está adentro por OTRA vía (contratista, proveedor o
-    /// por correo), en este equipo o en el otro de la unidad? Una persona no
+    /// por correo)? Una persona no
     /// puede estar adentro por dos vías a la vez. Ver
     /// `database::queries::persona_adentro`.
     fn adentro_por_otra_via(&self, cedula: &str) -> Result<Option<ViaIngreso>, DatabaseError>;

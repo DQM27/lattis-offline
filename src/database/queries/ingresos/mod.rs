@@ -141,9 +141,9 @@ const ULTIMO_INSTANTE_MOVIMIENTO_SQL: &str = "
 /// de esa validación quede junto al resto del acceso a `registro_ingresos`.
 ///
 /// Sólo cuentan los instantes que selló el reloj de ESTE equipo. Una salida
-/// que dio el otro dispositivo del sitio llega por la sincronización con
-/// `usuario_salida_id = NULL` y la hora del reloj de ese otro equipo; si
-/// ese reloj va adelantado, compararse contra ella bloqueaba aquí todo
+/// con `usuario_salida_id = NULL` vino con el historial importado de la
+/// versión en la nube y trae la hora del reloj de otro equipo; si ese reloj
+/// iba adelantado, compararse contra ella bloqueaba aquí todo
 /// registro ("Revise la fecha y hora del equipo") hasta que la hora real lo
 /// alcanzara, aunque el reloj propio estuviera bien. La salida se busca con
 /// `ORDER BY ... DESC LIMIT 1` y no con `MAX`: con el filtro extra, `MAX`
@@ -241,12 +241,12 @@ mod tests {
     }
 
     #[test]
-    fn ultimo_instante_movimiento_ignora_la_salida_que_dio_el_otro_dispositivo() {
+    fn ultimo_instante_movimiento_ignora_la_salida_sin_usuario_de_este_equipo() {
         let connection = conexion_con_referencias();
         insertar_ingreso(&connection, 1, "2026-08-21T10:00:00Z");
 
-        // Lo que deja `recibir_cierres_de_ingresos_propios`: la salida la dio
-        // el otro equipo, con su reloj (adelantado una hora).
+        // Salida importada: la dio otro equipo, con su reloj (adelantado
+        // una hora).
         connection
             .execute(
                 "UPDATE registro_ingresos

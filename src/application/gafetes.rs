@@ -227,9 +227,8 @@ impl AppCore {
         Ok(comprobar_conteo(&catalogo, numeros))
     }
 
-    /// El catálogo de un tipo con quién tiene puesto cada gafete: lo abierto
-    /// en este equipo y, si la sesión puede usar la nube, lo abierto por el
-    /// otro dispositivo del sitio (mismo criterio que `tenedores_del_gafete`).
+    /// El catálogo de un tipo con quién tiene puesto cada gafete (mismo
+    /// criterio que `tenedores_del_gafete`).
     pub fn catalogo_para_conteo(
         &self,
         actor: &UsuarioSesion,

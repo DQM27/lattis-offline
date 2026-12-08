@@ -209,9 +209,8 @@ pub fn abrir_conexion_secundaria(
 /// Igual que [`abrir_conexion_secundaria`] (misma base de pragmas, sin
 /// `initialize_database`), pero sin `query_only`: para un hilo aparte que sí
 /// necesita escribir -- hoy sólo `GuiState::conexion_secundaria` en
-/// `desktop/src-tauri/src/estado.rs`, que sincroniza con la nube
-/// (`drenar_cola`, `cerrar_ingreso_remoto`) desde una conexión propia para no
-/// competir por el candado de la principal. Unifica lo que antes era una
+/// `desktop/src-tauri/src/estado.rs`, para consultas y exportaciones largas
+/// que no deben competir por el candado de la principal. Unifica lo que antes era una
 /// implementación separada en escritorio con pragmas incompletos (le
 /// faltaban `foreign_keys`/`synchronous`/`trusted_schema`/`secure_delete`,
 /// ver `docs/auditorias/auditoria-rendimiento-core-rust-2026-09-10.md`,
@@ -224,8 +223,8 @@ pub fn abrir_conexion_secundaria_escritura(
 }
 
 /// Borra la base en `path` y sus archivos de diario (`-wal`, `-shm`,
-/// `-journal`), los que existan, para empezar con una base nueva (equipo
-/// reconectado en otra unidad, ver `estado_equipo::base_por_descartar`).
+/// `-journal`), los que existan, para empezar con una base nueva (por
+/// ejemplo, antes de restaurar un respaldo).
 /// Ninguna conexión puede tenerla abierta: en Windows no se borra un archivo
 /// abierto.
 pub fn borrar_archivos_de_base(path: impl AsRef<Path>) -> io::Result<()> {

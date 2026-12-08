@@ -284,20 +284,20 @@ mod tests {
         ));
     }
 
-    /// Una persona no puede estar adentro por dos vías: si el otro equipo de
-    /// la unidad la tiene adentro como proveedor (caché de remotos), no
-    /// entra también por correo.
+    /// Una persona no puede estar adentro por dos vías: si ya está adentro
+    /// como proveedor, no entra también por correo.
     #[test]
-    fn rechaza_a_quien_ya_esta_adentro_como_proveedor_en_el_otro_equipo() {
+    fn rechaza_a_quien_ya_esta_adentro_como_proveedor() {
         let connection = conexion_con_gafetes();
         connection
-            .execute(
-                "INSERT INTO ingresos_proveedor_remotos (uuid, sitio_id, cedula, nombre,
-                    empresa_nombre, gafete_numero, hora_entrada, usuario_entrada_nombre,
-                    dispositivo_entrada_id, actualizado_en)
-                 VALUES ('r1', 's1', '111111111', 'Ana Solano', 'ACME', 9,
-                    '2026-10-03T13:00:00Z', 'Otro', 'd2', '2026-10-03T13:00:00Z')",
-                [],
+            .execute_batch(
+                "INSERT INTO empresas_proveedor (id, nombre, activo, uuid)
+                    VALUES (1, 'ACME', 1, 'ep-1');
+                 INSERT INTO registro_ingresos_proveedor (cedula, nombre, empresa_id,
+                    empresa_nombre, gafete_numero, fecha_hora_ingreso, usuario_ingreso_id,
+                    usuario_ingreso_nombre, uuid)
+                 VALUES ('111111111', 'Ana Solano', 1, 'ACME', 9, '2026-10-03T13:00:00Z', 1,
+                    'Operador', 'p1');",
             )
             .unwrap();
         let registros = SqliteRegistroIngresoCorreoRepository::new(&connection);

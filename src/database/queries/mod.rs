@@ -1,10 +1,8 @@
 pub mod carnes_praind;
 pub mod contratistas;
 pub mod empresas;
-pub mod estado_equipo;
 pub mod gafetes;
 pub mod gafetes_incidentes;
-pub mod identidad_equipo;
 pub mod ingresos;
 pub mod persona_adentro;
 pub mod reloj;

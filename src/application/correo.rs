@@ -4,7 +4,6 @@
 //! (`queries::reloj`) y operador activo confirmado dentro de la misma
 //! transacción.
 
-use crate::database::error::DatabaseError;
 use crate::database::repositories::gafete_repository::SqliteGafeteRepository;
 use crate::database::repositories::registro_ingreso_correo_repository::{
     RegistroIngresoCorreoRepository, SqliteRegistroIngresoCorreoRepository,
@@ -71,10 +70,9 @@ impl AppCore {
         IngresoCorreoService::new(&registros, &gafetes).listar_activos()
     }
 
-    /// Regla: una cédula no puede tener dos ingresos por correo abiertos en
-    /// el sitio. Mira los de este equipo y los del otro dispositivo (caché
-    /// `ingresos_correo_remotos`) -- mismo criterio que
-    /// `proveedor_con_ingreso_activo_en_sitio`.
+    /// Regla: una cédula no puede tener dos ingresos por correo abiertos.
+    /// Para avisar mientras se escribe la cédula; el registro lo vuelve a
+    /// revisar.
     pub fn correo_con_ingreso_activo_en_sitio(
         &self,
         cedula: &str,
@@ -84,18 +82,7 @@ impl AppCore {
         };
         let cedula = cedula.as_str();
         let registros = SqliteRegistroIngresoCorreoRepository::new(&self.connection);
-        if registros.buscar_ingreso_activo(cedula)?.is_some() {
-            return Ok(true);
-        }
-        self.connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM ingresos_correo_remotos
-                 WHERE NORMALIZAR_CEDULA(cedula) = ?1)",
-                [cedula],
-                |fila| fila.get(0),
-            )
-            .map_err(DatabaseError::from)
-            .map_err(IngresoCorreoServiceError::Database)
+        Ok(registros.buscar_ingreso_activo(cedula)?.is_some())
     }
 
     /// La otra vía (contratista o proveedor) por la que esta cédula ya está
@@ -174,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn correo_con_ingreso_activo_mira_local_y_otro_dispositivo() {
+    fn correo_con_ingreso_activo_ve_la_cedula_en_cualquier_formato() {
         let (core, actor) = nucleo();
         assert!(
             !core
@@ -188,20 +175,6 @@ mod tests {
                 .unwrap()
         );
 
-        core.connection
-            .execute(
-                "INSERT INTO ingresos_correo_remotos (uuid, sitio_id, cedula, nombre, motivo,
-                     placa, gafete_numero, hora_entrada, usuario_entrada_nombre,
-                     dispositivo_entrada_id, actualizado_en)
-                 VALUES ('u1', 's1', '222222222', 'Luis', 'Entrevista RH', NULL, 8,
-                     '2026-10-03T13:00:00Z', 'Otro', 'd2', '2026-10-03T13:00:00Z')",
-                [],
-            )
-            .unwrap();
-        assert!(
-            core.correo_con_ingreso_activo_en_sitio("222222222")
-                .unwrap()
-        );
         assert!(
             !core
                 .correo_con_ingreso_activo_en_sitio("333333333")
@@ -250,16 +223,16 @@ mod tests {
     }
 
     #[test]
-    fn correo_adentro_por_otra_via_ve_al_proveedor_del_otro_equipo() {
+    fn correo_adentro_por_otra_via_ve_al_proveedor() {
         let (core, actor) = nucleo();
         core.connection
-            .execute(
-                "INSERT INTO ingresos_proveedor_remotos (uuid, sitio_id, cedula, nombre,
-                    empresa_nombre, gafete_numero, hora_entrada, usuario_entrada_nombre,
-                    dispositivo_entrada_id, actualizado_en)
-                 VALUES ('r1', 's1', '333333333', 'Luis', 'ACME', 9,
-                    '2026-10-03T13:00:00Z', 'Otro', 'd2', '2026-10-03T13:00:00Z')",
-                [],
+            .execute_batch(
+                "INSERT INTO empresas_proveedor (id, nombre, activo, uuid) VALUES (1, 'ACME', 1, 'ep-1');
+                 INSERT INTO registro_ingresos_proveedor (cedula, nombre, empresa_id,
+                    empresa_nombre, gafete_numero, fecha_hora_ingreso, usuario_ingreso_id,
+                    usuario_ingreso_nombre, uuid)
+                 VALUES ('333333333', 'Luis', 1, 'ACME', 9, '2026-10-03T13:00:00Z', 1,
+                    'Operador', 'p1');",
             )
             .unwrap();
         assert_eq!(

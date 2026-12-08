@@ -3,10 +3,7 @@
 //! entrega/devolución, mismo armazón que `MovimientoVisitaRepository` pero
 //! sin ningún campo de resultado/validación: pedido explícito del usuario,
 //! no hay más verificación que la humana (cotejar la cédula física contra
-//! el nombre, algo que este sistema no captura ni valida). Sincroniza a la
-//! nube igual que `movimiento_visita` -- ciclo abrir/cerrar, `cola_salida`
-//! con `'prestamo_gafete_provisional'` (`MIGRACION_40`), nunca por lote (ver
-//! `nube::sincronizacion::procesar_fila_individual`).
+//! el nombre, algo que este sistema no captura ni valida).
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Row, named_params, params};

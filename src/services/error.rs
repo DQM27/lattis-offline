@@ -149,10 +149,8 @@ pub enum RegistroIngresoServiceError {
     AccesoDenegado(MotivoDenegacion),
     #[error("El contratista ya tiene un ingreso activo")]
     IngresoActivo,
-    #[error("El contratista ya tiene un ingreso activo en el otro dispositivo del sitio")]
-    IngresoActivoEnOtroDispositivo,
-    /// La misma persona ya está adentro como proveedor o por correo, en este
-    /// equipo o en el otro de la unidad (`queries::persona_adentro`).
+    /// La misma persona ya está adentro como proveedor o por correo
+    /// (`queries::persona_adentro`).
     #[error("Esta persona ya está adentro por otra vía: {0:?}")]
     AdentroPorOtraVia(ViaIngreso),
     /// El medio de ingreso es `Vehiculo` y no se indicó placa

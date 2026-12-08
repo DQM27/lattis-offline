@@ -270,17 +270,6 @@ impl RegistroIngresoRepository for SqliteRegistroIngresoRepository<'_> {
         }
     }
 
-    fn cedula_con_ingreso_abierto_en_otro_dispositivo(
-        &self,
-        cedula: &str,
-    ) -> Result<bool, DatabaseError> {
-        Ok(self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM ingresos_remotos WHERE contratista_cedula = ?1)",
-            params![cedula],
-            |fila| fila.get(0),
-        )?)
-    }
-
     fn adentro_por_otra_via(&self, cedula: &str) -> Result<Option<ViaIngreso>, DatabaseError> {
         crate::database::queries::persona_adentro::adentro_por_otra_via(
             self.connection,

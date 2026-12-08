@@ -2,10 +2,7 @@
 //! (`docs/features-futuras/plan-control-proveedores.md`) -- ciclo
 //! entrada/salida, mismo armazón que `MovimientoVisitaRepository`: sin
 //! catálogo de personas (snapshot puro de cédula/nombre), sin PRAIND/SWAT/
-//! `tipo_ingreso` (exclusivo de contratistas). Sincroniza a la nube igual que
-//! `movimiento_visita`/`prestamo_gafete_provisional` -- ciclo abrir/cerrar,
-//! `cola_salida` con `'ingreso_proveedor'` (`MIGRACION_41`), nunca por lote
-//! (ver `nube::sincronizacion::procesar_fila_individual`).
+//! `tipo_ingreso` (exclusivo de contratistas).
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Row, named_params, params};

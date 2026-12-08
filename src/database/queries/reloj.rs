@@ -3,11 +3,10 @@
 //! de la comprobación "¿el reloj del equipo retrocedió?".
 //!
 //! Mismo criterio que `ingresos::ultimo_instante_movimiento`: una salida
-//! que dio el otro dispositivo del sitio llega por la sincronización con
-//! `usuario_salida_id = NULL` y la hora del reloj de ese otro equipo. No
-//! cuenta: si ese reloj va adelantado, bloquearía aquí todo registro aunque
-//! el reloj propio esté bien. Las entradas siempre son propias (lo que
-//! abrió el otro equipo vive en las cachés `*_remotos`).
+//! con `usuario_salida_id = NULL` no la selló este equipo (vino con el
+//! historial importado de la versión en la nube, con la hora del reloj de
+//! otro equipo). No cuenta: si ese reloj iba adelantado, bloquearía aquí
+//! todo registro aunque el reloj propio esté bien.
 
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
@@ -140,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn ignora_la_salida_que_dio_el_otro_dispositivo() {
+    fn ignora_la_salida_sin_usuario_de_este_equipo() {
         let connection = conexion();
         connection
             .execute(

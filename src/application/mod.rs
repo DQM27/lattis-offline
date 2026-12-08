@@ -23,7 +23,6 @@ mod catalogos;
 mod gafetes;
 mod gafetes_provisionales;
 mod historial;
-mod otra_via;
 mod personal_kof;
 mod proveedores;
 mod tenedores_gafete;

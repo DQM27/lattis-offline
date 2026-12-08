@@ -9,7 +9,7 @@ use crate::services::autenticacion_service::{
 use crate::services::error::{AutenticacionError, UsuarioServiceError};
 use crate::services::usuario_service::{CrearRootInicialInput, UsuarioService};
 
-use super::{AppCore, verificar_actor_activo};
+use super::AppCore;
 
 impl AppCore {
     pub fn requiere_configuracion_inicial(&self) -> Result<bool, UsuarioServiceError> {
@@ -75,16 +75,6 @@ impl AppCore {
     ) -> Result<(UsuarioSesion, bool), AutenticacionError> {
         let repository = SqliteUsuarioRepository::new(&self.connection);
         AutenticacionService::new(&repository).autenticar_con_estado(cedula, password)
-    }
-
-    /// `false` si `sesion` ya no corresponde a un usuario activo -- por
-    /// ejemplo, lo desactivaron en otro dispositivo y esta base recién lo
-    /// recibió por sync (ver `nube::sincronizar`,
-    /// `ResumenSincronizacion::sesion_expulsada`). Falla "abierto" (`true`)
-    /// ante un error de base de datos -- un glitch transitorio durante un
-    /// sync no debería expulsar a nadie por las dudas.
-    pub fn sesion_sigue_activa(&self, sesion: &UsuarioSesion) -> bool {
-        verificar_actor_activo(&self.connection, sesion).map_or(true, |usuario| usuario.is_some())
     }
 
     /// Resuelve la cédula sin verificar todavía la contraseña — rápido, sólo `SQLite`. Permite

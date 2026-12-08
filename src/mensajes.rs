@@ -234,16 +234,12 @@ pub fn mensaje_ingreso(error: RegistroIngresoServiceError) -> String {
     use RegistroIngresoServiceError::AdentroPorOtraVia;
     use RegistroIngresoServiceError::{
         AccesoDenegado, ContratistaNoEncontrado, GafeteNoDisponible, GafeteNoRegistrado,
-        GafeteOcupado, IngresoActivo, IngresoActivoEnOtroDispositivo, PlacaNoAplica,
-        PlacaRequerida, RelojRetrocedido,
+        GafeteOcupado, IngresoActivo, PlacaNoAplica, PlacaRequerida, RelojRetrocedido,
     };
 
     match error {
         ContratistaNoEncontrado => "El contratista ya no existe".into(),
         IngresoActivo => "El contratista ya tiene un ingreso activo".into(),
-        IngresoActivoEnOtroDispositivo => {
-            "El contratista ya tiene un ingreso activo en el otro dispositivo del sitio".into()
-        }
         AdentroPorOtraVia(via) => mensaje_adentro_por_otra_via(via),
         PlacaRequerida => "La placa es obligatoria cuando el ingreso es en vehículo".into(),
         PlacaNoAplica => "No se puede indicar placa cuando el ingreso es a pie".into(),
@@ -315,17 +311,7 @@ pub fn mensaje_bloqueo_ingreso(
 
     match bloqueo {
         BloqueoIngreso::IngresoActivo => "El contratista ya tiene un ingreso activo.".into(),
-        BloqueoIngreso::IngresoActivoEnOtroDispositivo => {
-            "El contratista ya tiene un ingreso activo en el otro dispositivo del sitio.".into()
-        }
-        BloqueoIngreso::SinVerificarEnLaNube => {
-            "La nube rechazó la verificación de si el contratista ya tiene un ingreso activo. \
-             Intente de nuevo; si se repite, avise a un administrador para revisar este equipo."
-                .into()
-        }
-        BloqueoIngreso::ActivoEnOtroSitio { sitio } => {
-            format!("El contratista ya tiene un ingreso activo en {sitio}.")
-        }
+        BloqueoIngreso::AdentroPorOtraVia { via } => mensaje_adentro_por_otra_via(*via),
         BloqueoIngreso::AccesoDenegado { motivo } => match motivo {
             MotivoDenegacion::SinAcceso => "Acceso denegado · no tiene acceso autorizado".into(),
             MotivoDenegacion::PraindVencido => "Acceso denegado · PRAIND vencido".into(),
@@ -891,10 +877,10 @@ mod tests {
             "El contratista ya tiene un ingreso activo."
         );
         assert_eq!(
-            mensaje_bloqueo_ingreso(&BloqueoIngreso::ActivoEnOtroSitio {
-                sitio: "Cartago".into()
+            mensaje_bloqueo_ingreso(&BloqueoIngreso::AdentroPorOtraVia {
+                via: ViaIngreso::Proveedor
             }),
-            "El contratista ya tiene un ingreso activo en Cartago."
+            "Esta persona ya está adentro como proveedor — registre primero esa salida"
         );
         assert_eq!(
             mensaje_bloqueo_ingreso(&BloqueoIngreso::AccesoDenegado {

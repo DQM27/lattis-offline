@@ -8,9 +8,8 @@
 //! Esa respuesta es del núcleo, no de cada pantalla: así escritorio y móvil
 //! cuentan lo mismo y ninguna tiene que juntar cuatro listas para averiguarlo.
 //!
-//! Mira lo abierto en este equipo y, si la sesión puede usar la nube, lo abierto
-//! por el otro dispositivo del sitio (las cachés `*_remotos`). Consulta directo
-//! por número, sin pasar por las listas de activos, que pueden venir recortadas.
+//! Mira lo abierto en este equipo. Consulta directo por número, sin pasar por
+//! las listas de activos, que pueden venir recortadas.
 
 use rusqlite::params;
 
@@ -32,14 +31,13 @@ pub enum ClaseTenedorGafete {
     Kof,
 }
 
-/// Dónde vive el registro: en este equipo (con su `id`) o en el otro
-/// dispositivo del sitio (con su `uuid`). Es lo que hace falta para cerrarlo.
+/// El registro que tiene el gafete (su `id` local): es lo que hace falta
+/// para cerrarlo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(tag = "tipo", rename_all = "snake_case"))]
 pub enum OrigenTenedorGafete {
     Local { id: i64 },
-    Remoto { uuid: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,17 +62,12 @@ impl AppCore {
         numero: i64,
     ) -> Result<Vec<TenedorGafete>, DatabaseError> {
         let _ = actor;
-        self.tenedores_locales(numero)
-    }
-
-    fn tenedores_locales(&self, numero: i64) -> Result<Vec<TenedorGafete>, DatabaseError> {
         let mut tenedores = self.leer_tenedores(
             "SELECT id, contratista_nombre, empresa_nombre FROM registro_ingresos
              WHERE fecha_hora_salida IS NULL AND gafete_numero = ?1
              ORDER BY fecha_hora_ingreso",
             numero,
             ClaseTenedorGafete::Contratista,
-            true,
         )?;
         tenedores.extend(self.leer_tenedores(
             "SELECT id, nombre, empresa_nombre FROM registro_ingresos_proveedor
@@ -82,7 +75,6 @@ impl AppCore {
              ORDER BY fecha_hora_ingreso",
             numero,
             ClaseTenedorGafete::Proveedor,
-            true,
         )?);
         tenedores.extend(self.leer_tenedores(
             "SELECT id, nombre, motivo FROM registro_ingresos_correo
@@ -90,7 +82,6 @@ impl AppCore {
              ORDER BY fecha_hora_ingreso",
             numero,
             ClaseTenedorGafete::Correo,
-            true,
         )?);
         tenedores.extend(self.leer_tenedores(
             "SELECT id, encargado_nombre, encargado_codigo_empleado
@@ -99,32 +90,24 @@ impl AppCore {
              ORDER BY fecha_hora_entrega",
             numero,
             ClaseTenedorGafete::Kof,
-            true,
         )?);
         Ok(tenedores)
     }
 
     /// Las tres columnas de cada consulta van siempre en el mismo orden: el
-    /// identificador del registro (`id` local o `uuid` remoto), el nombre y el
-    /// detalle.
+    /// `id` del registro, el nombre y el detalle.
     fn leer_tenedores(
         &self,
         sql: &str,
         numero: i64,
         clase: ClaseTenedorGafete,
-        local: bool,
     ) -> Result<Vec<TenedorGafete>, DatabaseError> {
         let mut statement = self.connection.prepare(sql)?;
         let filas = statement
             .query_map(params![numero], |row| {
-                let origen = if local {
-                    OrigenTenedorGafete::Local { id: row.get(0)? }
-                } else {
-                    OrigenTenedorGafete::Remoto { uuid: row.get(0)? }
-                };
                 Ok(TenedorGafete {
                     clase,
-                    origen,
+                    origen: OrigenTenedorGafete::Local { id: row.get(0)? },
                     nombre: row.get(1)?,
                     detalle: row.get(2)?,
                 })

@@ -54,22 +54,10 @@ pub struct PreparacionIngreso {
     /// pregunta y el ingreso siempre queda S/G.
     pub requiere_gafete: bool,
     pub tiene_ingreso_activo: bool,
-    /// El otro dispositivo del sitio tiene abierto un ingreso con esta
-    /// cédula (caché `ingresos_remotos`). Sin esto, la misma persona podía
-    /// quedar adentro dos veces: una por la PC y otra por el teléfono.
-    pub ingreso_activo_en_otro_dispositivo: bool,
-    /// Nombre del sitio donde este contratista tiene un ingreso abierto
-    /// AHORA MISMO, si es otro distinto de este. Siempre `None`: la vista
-    /// previa es sólo local y lo de otras unidades sólo lo sabe la nube, que
-    /// se consulta una sola vez, al registrar
-    /// (`application::con_nube::registrar_ingreso_verificado`). Se conserva
-    /// porque viaja a las dos apps (`UniFFI` y Tauri).
-    pub activo_en_otro_sitio: Option<String>,
     /// La persona (misma cédula) ya está adentro por otra vía -- como
-    /// proveedor o por correo -- en este equipo o en el otro de la unidad
-    /// (cachés `*_remotos`). Es la misma consulta con la que
+    /// proveedor o por correo. Es la misma consulta con la que
     /// `registrar_entrada` lo rechaza (`AdentroPorOtraVia`), hecha antes
-    /// para avisar en la vista previa sin tocar la red. Las pantallas no la
+    /// para avisar en la vista previa. Las pantallas no la
     /// leen: llega resuelta en [`PreparacionIngreso::bloqueo`].
     #[cfg_attr(feature = "serde", serde(skip))]
     pub adentro_por_otra_via: Option<ViaIngreso>,
@@ -85,30 +73,18 @@ pub struct PreparacionIngreso {
     pub aviso_praind: Option<String>,
 }
 
-/// Motivo por el que [`PreparacionIngreso::bloqueo`] no deja continuar --
-/// las tres condiciones que hoy evaluaban por separado, y en el mismo
-/// orden, cada plataforma que llama a `preparar_ingreso` (Kotlin en móvil,
-/// TypeScript en escritorio): un ingreso activo local gana sobre uno
-/// remoto, y ambos ganan sobre un acceso denegado por reglas de negocio.
-/// El orden de las variantes es el orden de prioridad -- ver
-/// [`PreparacionIngreso::bloqueo`].
+/// Motivo por el que [`PreparacionIngreso::bloqueo`] no deja continuar.
+/// El orden de las variantes es el orden de prioridad.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum BloqueoIngreso {
     IngresoActivo,
-    IngresoActivoEnOtroDispositivo,
-    ActivoEnOtroSitio {
-        sitio: String,
-    },
     AccesoDenegado {
         motivo: crate::domain::resultado_acceso::MotivoDenegacion,
     },
-    /// Con la nube configurada, la nube rechazó la verificación de que la
-    /// persona no tenga un ingreso activo en otro lugar (dispositivo
-    /// retirado, sesión sin permiso): no se registra. La falta de conexión
-    /// no llega acá: sin red se registra con las reglas locales (ver
-    /// `application::con_nube`). Lo arma `con_nube`, nunca `bloqueo()`.
-    SinVerificarEnLaNube,
+    /// Ya está adentro como proveedor o por correo.
+    AdentroPorOtraVia {
+        via: ViaIngreso,
+    },
 }
 
 impl BloqueoIngreso {
@@ -130,41 +106,20 @@ impl BloqueoIngreso {
 }
 
 impl PreparacionIngreso {
-    /// `None` si se puede continuar con este contratista. Lee únicamente
-    /// los tres campos que esta misma struct ya trae -- no hace ninguna
-    /// consulta nueva, local ni remota. Reemplaza `puedeContinuar`/
-    /// `mensajeBloqueo` (antes duplicados en Kotlin y TypeScript, cada uno
-    /// con su propio orden de prioridad y su propio texto que ya habían
-    /// empezado a divergir -- ver
-    /// `docs/auditorias/auditoria-separacion-kotlin-rust-2026-09-25.md`).
+    /// `None` si se puede continuar con este contratista. Sólo lee los
+    /// campos de esta misma struct, sin consultas nuevas.
     #[must_use]
     pub fn bloqueo(&self) -> Option<BloqueoIngreso> {
         if self.tiene_ingreso_activo {
             return Some(BloqueoIngreso::IngresoActivo);
-        }
-        if self.ingreso_activo_en_otro_dispositivo {
-            return Some(BloqueoIngreso::IngresoActivoEnOtroDispositivo);
-        }
-        if let Some(sitio) = &self.activo_en_otro_sitio {
-            return Some(BloqueoIngreso::ActivoEnOtroSitio {
-                sitio: sitio.clone(),
-            });
         }
         if let ResultadoAcceso::Denegado(motivo) = &self.resultado_acceso {
             return Some(BloqueoIngreso::AccesoDenegado {
                 motivo: motivo.clone(),
             });
         }
-        // Después del acceso denegado, como cuando lo resolvía
-        // `application::con_nube`: se muestra con el bloqueo de "otro sitio"
-        // y la vía al lado ("esta unidad (como proveedor)"), sin una variante
-        // nueva de `BloqueoIngreso`, que viaja a las dos apps.
-        if let Some(via) = self.adentro_por_otra_via {
-            return Some(BloqueoIngreso::ActivoEnOtroSitio {
-                sitio: format!("esta unidad ({})", via.texto()),
-            });
-        }
-        None
+        self.adentro_por_otra_via
+            .map(|via| BloqueoIngreso::AdentroPorOtraVia { via })
     }
 }
 
@@ -336,9 +291,6 @@ where
             .registros
             .buscar_ingreso_activo(contratista.id)?
             .is_some();
-        let ingreso_activo_en_otro_dispositivo = self
-            .registros
-            .cedula_con_ingreso_abierto_en_otro_dispositivo(&contratista.cedula)?;
         let adentro_por_otra_via = self.registros.adentro_por_otra_via(&contratista.cedula)?;
         let gafetes_deuda = self.gafetes.deuda_de_contratista(contratista.id)?;
 
@@ -352,8 +304,6 @@ where
             resultado_acceso,
             requiere_gafete,
             tiene_ingreso_activo,
-            ingreso_activo_en_otro_dispositivo,
-            activo_en_otro_sitio: None,
             adentro_por_otra_via,
             gafetes_deuda,
             aviso_praind: None,
@@ -441,14 +391,8 @@ where
         {
             return Err(RegistroIngresoServiceError::IngresoActivo);
         }
-        if self
-            .registros
-            .cedula_con_ingreso_abierto_en_otro_dispositivo(&contratista.cedula)?
-        {
-            return Err(RegistroIngresoServiceError::IngresoActivoEnOtroDispositivo);
-        }
         // Una persona no puede estar adentro por dos vías: si ya entró como
-        // proveedor o por correo (acá o en el otro equipo), no entra también
+        // proveedor o por correo, no entra también
         // como contratista.
         if let Some(via) = self.registros.adentro_por_otra_via(&contratista.cedula)? {
             return Err(RegistroIngresoServiceError::AdentroPorOtraVia(via));
@@ -581,8 +525,6 @@ mod tests_bloqueo {
             resultado_acceso: ResultadoAcceso::Permitido,
             requiere_gafete: false,
             tiene_ingreso_activo: false,
-            ingreso_activo_en_otro_dispositivo: false,
-            activo_en_otro_sitio: None,
             adentro_por_otra_via: None,
             gafetes_deuda: Vec::new(),
             aviso_praind: None,
@@ -606,54 +548,17 @@ mod tests_bloqueo {
     }
 
     /// `tiene_ingreso_activo` gana aunque los otros dos campos también
-    /// estén activados -- mismo orden de prioridad que ya tenían
-    /// `puedeContinuar`/`mensajeBloqueo` en Kotlin y TypeScript.
+    /// estén activados.
     #[test]
     fn ingreso_activo_local_tiene_prioridad_sobre_los_demas() {
         let preparacion = PreparacionIngreso {
             tiene_ingreso_activo: true,
-            activo_en_otro_sitio: Some("Cartago".into()),
+            adentro_por_otra_via: Some(ViaIngreso::Proveedor),
             resultado_acceso: ResultadoAcceso::Denegado(MotivoDenegacion::SinAcceso),
             ..preparacion_sin_bloqueo()
         };
 
         assert_eq!(preparacion.bloqueo(), Some(BloqueoIngreso::IngresoActivo));
-    }
-
-    /// Abierto en el otro dispositivo del sitio: gana sobre otro sitio y
-    /// sobre un acceso denegado (es el mismo sitio, la misma persona).
-    #[test]
-    fn ingreso_activo_en_otro_dispositivo_bloquea() {
-        let preparacion = PreparacionIngreso {
-            ingreso_activo_en_otro_dispositivo: true,
-            activo_en_otro_sitio: Some("Cartago".into()),
-            resultado_acceso: ResultadoAcceso::Denegado(MotivoDenegacion::SinAcceso),
-            ..preparacion_sin_bloqueo()
-        };
-
-        assert_eq!(
-            preparacion.bloqueo(),
-            Some(BloqueoIngreso::IngresoActivoEnOtroDispositivo)
-        );
-    }
-
-    /// Sin ingreso activo local, pero sí en otro sitio: gana sobre un
-    /// acceso denegado.
-    #[test]
-    fn activo_en_otro_sitio_tiene_prioridad_sobre_acceso_denegado() {
-        let preparacion = PreparacionIngreso {
-            tiene_ingreso_activo: false,
-            activo_en_otro_sitio: Some("Cartago".into()),
-            resultado_acceso: ResultadoAcceso::Denegado(MotivoDenegacion::PraindVencido),
-            ..preparacion_sin_bloqueo()
-        };
-
-        assert_eq!(
-            preparacion.bloqueo(),
-            Some(BloqueoIngreso::ActivoEnOtroSitio {
-                sitio: "Cartago".into()
-            })
-        );
     }
 
     #[test]
@@ -671,8 +576,7 @@ mod tests_bloqueo {
         );
     }
 
-    /// Adentro como proveedor o por correo en esta unidad: bloquea nombrando
-    /// la vía, con el mismo texto que antes armaba `application::con_nube`.
+    /// Adentro como proveedor o por correo: bloquea nombrando la vía.
     #[test]
     fn adentro_por_otra_via_bloquea_nombrando_la_via() {
         let preparacion = PreparacionIngreso {
@@ -682,14 +586,13 @@ mod tests_bloqueo {
 
         assert_eq!(
             preparacion.bloqueo(),
-            Some(BloqueoIngreso::ActivoEnOtroSitio {
-                sitio: "esta unidad (como proveedor)".into()
+            Some(BloqueoIngreso::AdentroPorOtraVia {
+                via: ViaIngreso::Proveedor
             })
         );
     }
 
-    /// El acceso denegado gana sobre la otra vía: es el orden que ya tenía
-    /// la vista previa cuando esa consulta vivía en `con_nube`.
+    /// El acceso denegado gana sobre la otra vía.
     #[test]
     fn acceso_denegado_tiene_prioridad_sobre_la_otra_via() {
         let preparacion = PreparacionIngreso {
