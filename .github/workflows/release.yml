@@ -4,39 +4,50 @@ on:
   push:
     tags:
       - "v*"
-  # Disparo manual para casos urgentes donde hace falta un build sin cortar
-  # un tag primero (ver discusión que motivó esto: sesión sin acceso para
-  # empujar tags `v*` protegidos). `inputs.version` reemplaza a
-  # `github.ref_name` en todo el archivo -- en un push por tag normal viene
-  # vacío y el `||` cae de vuelta al tag real.
+  # Disparo manual: compila y firma para probar el instalador, pero NO
+  # publica nada (puede correr sobre una rama sin revisar). El instalador
+  # queda como artefacto de Actions por 3 días, visible sólo con sesión en
+  # el repositorio.
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Nombre a usar para el Release/tag (ej. v1.5.4-manual)"
-        required: true
 
-# Lattis Offline: sólo el escritorio. Los equipos se actualizan descargando el
-# `latest.json` de las releases de este repositorio (ver `plugins.updater` en
-# desktop/src-tauri/tauri.conf.json); nada sube datos del cliente.
+# Lattis Offline: sólo el escritorio, y nada publicado en GitHub. Los
+# instaladores y el `latest.json` del actualizador van al almacenamiento de
+# descargas (Cloudflare R2 detrás de lt.megabrisas.com, carpeta
+# `offline/escritorio/`, aparte de Lattis en línea); la app los busca ahí
+# (`plugins.updater.endpoints` en desktop/src-tauri/tauri.conf.json) y
+# verifica cada instalador con su llave pública. Ver
+# docs/actualizaciones-escritorio.md.
+permissions:
+  contents: read
+
 jobs:
   build-gui:
-    permissions:
-      contents: write
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # El tag tiene que coincidir con la versión de la app: es la que el
+      # actualizador compara con la instalada.
+      - name: Comprobar que el tag coincide con la versión
+        if: ${{ github.event_name == 'push' }}
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = (Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:TAG) {
+            throw "El tag $env:TAG no coincide con la versión $version de tauri.conf.json"
+          }
+
       - name: Instalar toolchain de Rust
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable (2026-09-18)
 
-      # lookup-only: true -- este workflow SOLO corre para publicar un
-      # release real (push de tag o dispatch manual con ese fin), nunca
-      # para un PR de afuera -- restaurar una cache desde una corrida
-      # anterior acá es justo el escenario de "cache poisoning" que marca
-      # zizmor. Se prioriza esa garantía sobre la velocidad de build, que
-      # en un release (poco frecuente) no importa.
+      # lookup-only: true -- este workflow SOLO corre para publicar (o probar
+      # a mano) una versión, nunca para un PR de afuera: restaurar una caché
+      # de otra corrida acá es el escenario de "cache poisoning" que marca
+      # zizmor. Se prioriza esa garantía sobre la velocidad.
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           workspaces: |
@@ -44,17 +55,12 @@ jobs:
             sqlite3mc-vendor-lib
           lookup-only: true
 
-      # SQLite3MC (motor único, ver docs/decisiones-tecnicas.md) enlaza esta librería estática como paso
-      # PREVIO obligatorio -- libsqlite3-sys la busca al compilarse a sí
-      # misma, antes de que corra el build script de cualquier crate río
-      # abajo (ver sqlite3mc-vendor-lib/build.rs). Sin este paso, tanto los
-      # tests de abajo como el build de Tauri fallan en el link.
+      # SQLite3MC (motor único, ver docs/decisiones-tecnicas.md) enlaza esta
+      # librería estática como paso PREVIO obligatorio (ver
+      # sqlite3mc-vendor-lib/build.rs).
       - name: Compilar SQLite3MC vendorizado (paso previo obligatorio)
         run: cargo build --release --manifest-path sqlite3mc-vendor-lib/Cargo.toml
 
-      # package-manager-cache: false -- mismo motivo que el lookup-only de
-      # arriba (release real, no aceptar estado cacheado de una corrida
-      # anterior).
       - name: Instalar Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -73,29 +79,74 @@ jobs:
         working-directory: desktop/src-tauri
         run: cargo test --verbose
 
-      # tauri-action compila, empaqueta (.msi/.exe, mismo perfil de release
-      # de siempre — ver desktop/src-tauri/Cargo.toml), firma cada bundle con
-      # TAURI_SIGNING_PRIVATE_KEY (produce los .sig que el updater verifica
-      # contra plugins.updater.pubkey en tauri.conf.json) y publica un
-      # GitHub Release de verdad con los instaladores + latest.json
-      # adjuntos — no un artifact de Actions, que necesitaría estar logueado
-      # en el repo para encontrarlo. Ver desktop/docs/pendientes.md para el
-      # setup de las llaves (no están acá, son secretos del repo).
-      - name: Build, firma y release (Tauri)
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      # Compila, empaqueta el instalador NSIS y lo firma con
+      # TAURI_SIGNING_PRIVATE_KEY (produce el .sig que el actualizador
+      # verifica contra plugins.updater.pubkey). Sin GitHub Release.
+      - name: Build y firma (Tauri)
+        working-directory: desktop
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: desktop
-          tagName: ${{ inputs.version || github.ref_name }}
-          releaseName: "Lattis Offline ${{ inputs.version || github.ref_name }}"
-          releaseBody: "Ver desktop/docs/pendientes.md / CHANGELOG en el repo para el detalle de esta versión."
-          # Borrador sólo en el disparo manual de emergencia (workflow_dispatch,
-          # puede correr sobre una rama sin mergear/revisar del todo) -- un
-          # push de tag normal es el flujo planeado sobre código ya revisado,
-          # así que publica directo sin paso manual extra.
-          releaseDraft: ${{ github.event_name == 'workflow_dispatch' }}
-          prerelease: false
+        run: npm run tauri build -- --bundles nsis
 
+      - name: Guardar el instalador de prueba (disparo manual)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: instalador-de-prueba
+          path: desktop/src-tauri/target/release/bundle/nsis/*
+          retention-days: 3
+
+      # Primero el instalador y al final el manifiesto: ningún equipo ve una
+      # versión cuyo archivo todavía no está. El instalador lleva el inicio
+      # de su SHA-256 en el nombre (inmutable, cacheable). Sin GitHub como
+      # respaldo, si falta algo o falla la subida, la publicación falla a la
+      # vista.
+      - name: Publicar en el almacenamiento de descargas
+        if: ${{ github.event_name == 'push' }}
+        shell: pwsh
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          URL_DESCARGAS: https://lt.megabrisas.com
+          PREFIJO: offline/escritorio
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          if (-not $env:R2_ACCOUNT_ID -or -not $env:AWS_ACCESS_KEY_ID -or -not $env:AWS_SECRET_ACCESS_KEY -or -not $env:R2_BUCKET) {
+            throw "Faltan los secretos R2_* o la variable R2_BUCKET: no se publicó nada."
+          }
+          $version = (Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $instalador = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis -Filter *.exe | Select-Object -First 1
+          if (-not $instalador) { throw "No se encontró el instalador" }
+          $firma = (Get-Content "$($instalador.FullName).sig" -Raw).Trim()
+          $huella = (Get-FileHash $instalador.FullName -Algorithm SHA256).Hash.ToLower().Substring(0, 12)
+          $nombre = ($instalador.BaseName -replace '\s+', '_') + "-$huella.exe"
+          $clave = "$($env:PREFIJO)/$nombre"
+          $endpoint = "https://$($env:R2_ACCOUNT_ID).r2.cloudflarestorage.com"
+
+          aws s3 cp $instalador.FullName "s3://$($env:R2_BUCKET)/$clave" --endpoint-url $endpoint `
+            --content-type application/octet-stream `
+            --cache-control "public, max-age=31536000, immutable"
+          if ($LASTEXITCODE -ne 0) { throw "Falló la subida del instalador" }
+
+          $url = "$($env:URL_DESCARGAS)/$clave"
+          $plataforma = @{ signature = $firma; url = $url }
+          $manifiesto = [ordered]@{
+            version = $version
+            notes = "Lattis Offline $version"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64" = $plataforma
+              "windows-x86_64-nsis" = $plataforma
+            }
+          }
+          $manifiesto | ConvertTo-Json -Depth 5 | Set-Content latest.json -Encoding utf8
+          aws s3 cp latest.json "s3://$($env:R2_BUCKET)/$($env:PREFIJO)/latest.json" --endpoint-url $endpoint `
+            --content-type application/json --cache-control "no-cache"
+          if ($LASTEXITCODE -ne 0) { throw "Falló la subida del manifiesto" }
+          Write-Output "Publicado: $($env:URL_DESCARGAS)/$($env:PREFIJO)/latest.json (versión $version)"
+          Write-Output "Instalador: $url"

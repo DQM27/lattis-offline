@@ -1,49 +1,53 @@
-# Actualizaciones de la app de escritorio
+# Actualizaciones de Lattis Offline
 
-El updater de Tauri busca la versión nueva en una lista de direcciones
-(`plugins.updater.endpoints` de `desktop/src-tauri/tauri.conf.json`) y usa la
-primera que responde:
+Nada se publica en GitHub. La app busca la versión nueva en una sola
+dirección (`plugins.updater.endpoints` de `desktop/src-tauri/tauri.conf.json`):
 
-1. `https://lt.megabrisas.com/escritorio/latest.json` (Cloudflare R2).
-2. El `latest.json` del último Release de GitHub, como respaldo mientras el
-   repositorio siga público. Con el repo privado esa segunda dirección deja de
-   servir a equipos sin sesión y se puede quitar.
+```
+https://lt.megabrisas.com/offline/escritorio/latest.json
+```
 
-## Cómo llega la versión a R2
+Es el almacenamiento de descargas (Cloudflare R2), en una carpeta aparte de
+Lattis en línea. Bajar una actualización es lo único que la app hace por
+internet; no sube ningún dato.
 
-El job `build-gui` de `release.yml` (push de un tag `v*`; el móvil se publica
-aparte, con tags `movil-v*`, ver `docs/actualizaciones-android.md`):
+Cada instalador va firmado con la llave de Lattis Offline y la app lo
+verifica contra `plugins.updater.pubkey` antes de instalarlo. La llave
+privada y su contraseña están fuera del repositorio (`/.claves/`, ignorada
+por git, con copia aparte) y en los secretos `TAURI_SIGNING_PRIVATE_KEY` y
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. **Si se pierde la llave privada, los
+equipos instalados ya no aceptan actualizaciones.**
 
-1. `tauri-action` compila, firma y publica el Release de GitHub con los
-   instaladores, sus `.sig` y un `latest.json` que apunta a esos assets.
-2. El paso **Publicar el escritorio en el almacenamiento de descargas** baja
-   esos archivos del Release, sube cada instalador a
-   `escritorio/<nombre>-<12 primeros del SHA-256>.<ext>` (inmutable) y reescribe
-   cada dirección del `latest.json` encontrando el instalador por su firma.
-   El manifiesto se sube al final a `escritorio/latest.json`, sin caché.
+## Publicar una versión
 
-Las firmas de Tauri no cambian: la app sigue verificando cada instalador contra
-`plugins.updater.pubkey`, venga de GitHub o de R2.
+1. Subir la versión en `desktop/src-tauri/tauri.conf.json` (y en
+   `desktop/src-tauri/Cargo.toml` y `desktop/package.json`), en `main`.
+2. Crear y subir el tag con esa misma versión: `git tag v1.0.1 && git push origin v1.0.1`.
 
-Reglas del paso:
+`release.yml` comprueba que el tag coincide con la versión, corre las
+pruebas, compila y firma el instalador NSIS y lo publica en R2:
 
-- Un disparo manual (`workflow_dispatch`) deja el Release en borrador y **no**
-  publica en R2.
-- Sin los secretos `R2_*` o la variable `R2_BUCKET` se salta con un aviso. Si
-  falla, el release sigue (`continue-on-error`): el equipo todavía tiene GitHub
-  como segundo `endpoints`. El error queda a la vista en el log.
+1. el instalador, como `offline/escritorio/<nombre>-<12 primeros del SHA-256>.exe`
+   (inmutable);
+2. al final, el manifiesto `offline/escritorio/latest.json`, sin caché.
 
-## Primera vez
+Sin GitHub como respaldo, si faltan los secretos de R2 o falla una subida, la
+publicación **falla a la vista** y los equipos siguen en la versión anterior.
 
-Las versiones anteriores solo conocen el `endpoints` de GitHub. La primera
-versión con R2 como primer `endpoints` se instala a mano en cada equipo; de ahí
-en adelante se actualizan solas desde R2.
+El disparo manual (`workflow_dispatch`) compila y firma pero no publica: deja
+el instalador como artefacto de Actions por 3 días, para probarlo.
+
+## Lo que necesita la CI
+
+- Secretos: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (token
+  de R2 con escritura en el bucket) y los dos de firma de arriba.
+- Variable: `R2_BUCKET`.
 
 ## Comprobar una publicación
 
 ```sh
-curl -s https://lt.megabrisas.com/escritorio/latest.json
+curl -s https://lt.megabrisas.com/offline/escritorio/latest.json
 ```
 
-Tiene que mostrar la `version` recién publicada y, en cada plataforma, una `url`
-que empiece por `https://lt.megabrisas.com/escritorio/`.
+Tiene que mostrar la `version` recién publicada y una `url` que empiece por
+`https://lt.megabrisas.com/offline/escritorio/`.
