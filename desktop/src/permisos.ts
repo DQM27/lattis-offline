@@ -11,10 +11,13 @@ export type Permiso =
   | "verAuditoria"
   | "personalKof"
   | "cargarCarnePraind"
-  | "usuarios";
+  | "usuarios"
+  | "funciones";
 
-/** Todo lo de `Permiso` es de Administrador o Root. */
-export function puede(rol: RolUsuario | null, _permiso: Permiso): boolean {
+/** Encender o apagar funciones es sólo de Root; todo lo demás de `Permiso`,
+ * de Administrador o Root. */
+export function puede(rol: RolUsuario | null, permiso: Permiso): boolean {
+  if (permiso === "funciones") return rol === "Root";
   return rol === "Root" || rol === "Administrador";
 }
 

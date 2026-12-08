@@ -7,7 +7,8 @@ use crate::models::usuario::RolUsuario;
 ///   gafetes, alta y edición de contratistas sin tocar su cédula ni su acceso).
 /// - **Administrador:** además, lo de esta lista, y administra a los
 ///   Operadores (ver [`RolUsuario::puede_gestionar`]).
-/// - **Root:** todo, incluidos los Administradores y otros Root.
+/// - **Root:** todo, incluidos los Administradores y otros Root, y encender
+///   o apagar funciones ([`Operacion::GestionarFunciones`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Operacion {
     EditarCedulaContratista,
@@ -23,6 +24,8 @@ pub enum Operacion {
     /// Entrar a la administración de usuarios. A quién puede administrar lo
     /// decide [`RolUsuario::puede_gestionar`].
     GestionarUsuarios,
+    /// Encender o apagar funciones opcionales (tabla `funciones`). Sólo Root.
+    GestionarFunciones,
 }
 
 impl RolUsuario {
@@ -37,6 +40,7 @@ impl RolUsuario {
             | Operacion::GestionarUsuarios => {
                 matches!(self, Self::Root | Self::Administrador)
             }
+            Operacion::GestionarFunciones => self == Self::Root,
         }
     }
 
@@ -73,6 +77,13 @@ mod tests {
             assert!(RolUsuario::Administrador.puede(operacion), "{operacion:?}");
             assert!(!RolUsuario::Operador.puede(operacion), "{operacion:?}");
         }
+    }
+
+    #[test]
+    fn solo_root_gestiona_funciones() {
+        assert!(RolUsuario::Root.puede(Operacion::GestionarFunciones));
+        assert!(!RolUsuario::Administrador.puede(Operacion::GestionarFunciones));
+        assert!(!RolUsuario::Operador.puede(Operacion::GestionarFunciones));
     }
 
     #[test]

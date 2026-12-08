@@ -7,7 +7,12 @@ import { useBarraEstado } from "../contexto/BarraEstadoContexto";
 import { textoConteo, useConteoVisible } from "../componentes/conteoTabla";
 import FormularioContratista from "./FormularioContratista";
 import DetalleContratista from "./DetalleContratista";
-import { actualizarContratista, buscarContratistas, listarEmpresasSeleccionables } from "../api";
+import {
+  actualizarContratista,
+  buscarContratistas,
+  funcionActiva,
+  listarEmpresasSeleccionables,
+} from "../api";
 import type { ContratistaResumen, Empresa } from "../api";
 import { columnasContratistas } from "./Contratistas.logica";
 import { useRolUsuario } from "../contexto/SesionContexto";
@@ -28,7 +33,10 @@ export default function Contratistas() {
   // useMemo -- mismo motivo que en Historial.tsx: si `columnas` se recrea en
   // cada render, AG Grid reaplica el orden/ancho literales encima del layout
   // que la persona ya acomodó (persistido en localStorage vía `Tabla`).
-  const conAcceso = puede(useRolUsuario(), "accesoContratista");
+  // El interruptor "Acceso" sólo existe con el bloqueo por acceso encendido
+  // (pantalla Funciones, Root); apagado, la marca se conserva sin mostrarse.
+  const [bloqueoPorAcceso, setBloqueoPorAcceso] = useState(false);
+  const conAcceso = puede(useRolUsuario(), "accesoContratista") && bloqueoPorAcceso;
   const columnas = useMemo(() => columnasContratistas({ conAcceso }), [conAcceso]);
 
   const [conteo, alContar] = useConteoVisible();
@@ -47,10 +55,11 @@ export default function Contratistas() {
 
   const recargar = useCallback((estaVigente: () => boolean = () => true) => {
     setCargando(true);
-    return buscarContratistas()
-      .then((pagina) => {
+    return Promise.all([buscarContratistas(), funcionActiva("bloqueo_por_acceso")])
+      .then(([pagina, bloqueo]) => {
         if (!estaVigente()) return;
         setFilas(pagina.items);
+        setBloqueoPorAcceso(bloqueo);
       })
       .finally(() => {
         if (estaVigente()) setCargando(false);
@@ -136,6 +145,7 @@ export default function Contratistas() {
         <FormularioContratista
           contratista={formularioAbierto === "crear" ? undefined : formularioAbierto}
           empresas={empresas}
+          bloqueoPorAcceso={bloqueoPorAcceso}
           onCerrar={() => setFormularioAbierto(null)}
           onGuardado={() => {
             setFormularioAbierto(null);

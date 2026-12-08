@@ -1,6 +1,7 @@
 pub mod carnes_praind;
 pub mod contratistas;
 pub mod empresas;
+pub mod funciones;
 pub mod gafetes;
 pub mod gafetes_incidentes;
 pub mod ingresos;

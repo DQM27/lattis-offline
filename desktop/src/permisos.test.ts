@@ -9,6 +9,12 @@ describe("permisos", () => {
     expect(puede(null, "usuarios")).toBe(false);
   });
 
+  it("las funciones son sólo de Root", () => {
+    expect(puede("Root", "funciones")).toBe(true);
+    expect(puede("Administrador", "funciones")).toBe(false);
+    expect(puede("Operador", "funciones")).toBe(false);
+  });
+
   it("el Administrador sólo administra Operadores; Root, a todos", () => {
     expect(rolesAsignables("Root")).toEqual(["Operador", "Administrador", "Root"]);
     expect(rolesAsignables("Administrador")).toEqual(["Operador"]);

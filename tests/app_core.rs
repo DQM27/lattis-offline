@@ -269,6 +269,10 @@ fn buscar_contratistas_trae_el_aviso_de_acceso_con_el_reloj_del_nucleo() {
 
     let connection = Connection::open_in_memory().unwrap();
     initialize_database(&connection).unwrap();
+    // Estas listas muestran el bloqueo por acceso: la función encendida.
+    connection
+        .execute_batch("UPDATE funciones SET activa = 1 WHERE clave = 'bloqueo_por_acceso'")
+        .unwrap();
     let empresa_id = SqliteEmpresaRepository::new(&connection)
         .crear(&Empresa {
             id: 0,
@@ -373,6 +377,10 @@ fn buscar_contratistas_trae_el_estado_completo_de_las_reglas() {
 
     let connection = Connection::open_in_memory().unwrap();
     initialize_database(&connection).unwrap();
+    // Estas listas muestran el bloqueo por acceso: la función encendida.
+    connection
+        .execute_batch("UPDATE funciones SET activa = 1 WHERE clave = 'bloqueo_por_acceso'")
+        .unwrap();
     let empresas = SqliteEmpresaRepository::new(&connection);
     let activa = empresas
         .crear(&Empresa {

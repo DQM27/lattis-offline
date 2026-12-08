@@ -34,12 +34,15 @@ interface ValoresFormulario {
 export default function FormularioContratista({
   contratista,
   empresas,
+  bloqueoPorAcceso = false,
   onGuardado,
   onCerrar,
 }: {
   /** Si viene, es edición; si no, alta. */
   contratista?: ContratistaResumen;
   empresas: Empresa[];
+  /** Función «Bloqueo por acceso» encendida: sólo así aparece «Con acceso». */
+  bloqueoPorAcceso?: boolean;
   onGuardado: () => void;
   onCerrar: () => void;
 }) {
@@ -48,6 +51,8 @@ export default function FormularioContratista({
   // lo vuelve a verificar). En el alta la cédula se escribe siempre.
   const cedulaEditable = !contratista || puede(rol, "editarCedulaContratista");
   const accesoEditable = !!contratista && puede(rol, "accesoContratista");
+  // Apagada la función, el acceso no se muestra ni se manda: se conserva.
+  const accesoVisible = accesoEditable && bloqueoPorAcceso;
   const {
     register,
     handleSubmit,
@@ -144,7 +149,7 @@ export default function FormularioContratista({
           ? valores.fecha_vencimiento_praind
           : null,
       es_personal_ruta: reglas.admite_personal_ruta && valores.es_personal_ruta,
-      tiene_acceso: accesoEditable ? valores.tiene_acceso : undefined,
+      tiene_acceso: accesoVisible ? valores.tiene_acceso : undefined,
     };
     try {
       if (contratista) {
@@ -245,7 +250,7 @@ export default function FormularioContratista({
           </label>
         )}
 
-        {accesoEditable && (
+        {accesoVisible && (
           <label
             style={{ display: "flex", alignItems: "center", gap: "0.4rem", color: "var(--texto)" }}
           >

@@ -2,6 +2,7 @@
 
 use rusqlite::Connection;
 
+use crate::database::queries::funciones::reglas_acceso;
 use crate::database::queries::ingresos::{FiltroIngresosActivos, SqliteIngresosQuery};
 use crate::database::repositories::contratista_repository::SqliteContratistaRepository;
 use crate::database::repositories::empresa_repository::SqliteEmpresaRepository;
@@ -86,6 +87,7 @@ impl AppCore {
         let gafetes = SqliteGafeteRepository::new(&self.connection);
         let hoy = fecha_costa_rica(self.reloj.ahora_utc());
         let mut preparacion = RegistroIngresoService::new(&contratistas, &registros, &gafetes)
+            .con_reglas(reglas_acceso(&self.connection)?)
             .preparar_ingreso(&empresas, contratista_id, hoy)?;
         if preparacion.resultado_acceso == ResultadoAcceso::PermitidoConAdvertencia {
             preparacion.aviso_praind = preparacion
@@ -129,21 +131,14 @@ impl AppCore {
             let contratistas = SqliteContratistaRepository::new(transaction);
             let registros = SqliteRegistroIngresoRepository::new(transaction);
             let gafetes = SqliteGafeteRepository::new(transaction);
-            RegistroIngresoService::new(&contratistas, &registros, &gafetes).registrar_entrada(
-                contratista_id,
-                medio,
-                gafete,
-                placa,
-                actor.id,
-                ahora,
-            )
+            RegistroIngresoService::new(&contratistas, &registros, &gafetes)
+                .con_reglas(reglas_acceso(transaction)?)
+                .registrar_entrada(contratista_id, medio, gafete, placa, actor.id, ahora)
         })
     }
 
     /// Las reglas de [`Self::registrar_ingreso`] sin escribir ni abrir
-    /// transacción: lo que sabe este equipo (y su caché del otro equipo de
-    /// la unidad). `con_nube` lo corre antes de ir a la red, así lo que ya se
-    /// sabe acá no gasta ninguna consulta; la escritura lo vuelve a validar.
+    /// transacción; la escritura las vuelve a validar.
     pub fn validar_ingreso(
         &self,
         actor: &UsuarioSesion,
@@ -156,14 +151,16 @@ impl AppCore {
         let contratistas = SqliteContratistaRepository::new(&self.connection);
         let registros = SqliteRegistroIngresoRepository::new(&self.connection);
         let gafetes = SqliteGafeteRepository::new(&self.connection);
-        RegistroIngresoService::new(&contratistas, &registros, &gafetes).validar_entrada(
-            contratista_id,
-            medio,
-            gafete,
-            placa,
-            actor.id,
-            self.reloj.ahora_utc(),
-        )?;
+        RegistroIngresoService::new(&contratistas, &registros, &gafetes)
+            .con_reglas(reglas_acceso(&self.connection)?)
+            .validar_entrada(
+                contratista_id,
+                medio,
+                gafete,
+                placa,
+                actor.id,
+                self.reloj.ahora_utc(),
+            )?;
         Ok(())
     }
 
@@ -172,6 +169,7 @@ impl AppCore {
         filtro: &FiltroIngresosActivos,
     ) -> Result<ListaIngresosActivosResumen, RegistroIngresoServiceError> {
         RegistroIngresoConsultaService::new(&SqliteIngresosQuery::new(&self.connection))
+            .con_reglas(reglas_acceso(&self.connection)?)
             .listar_activos(filtro, self.reloj.ahora_utc(), self.umbrales_permanencia)
     }
 

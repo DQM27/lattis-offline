@@ -15,7 +15,38 @@ pub const DIAS_ADVERTENCIA_PRAIND: i64 = 30;
 /// para no romper a quien ya la importa de ese camino.
 pub const VERSION_REGLAS_ACCESO: i64 = 2;
 
+/// Qué reglas opcionales están encendidas (tabla `funciones`, las maneja
+/// Root). Apagar una no cambia los datos: la marca de cada contratista se
+/// conserva y vuelve a aplicarse al encenderla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReglasAcceso {
+    /// Regla 1: un contratista marcado "sin acceso" no entra (tampoco por
+    /// proveedores ni correo con la misma cédula).
+    pub bloqueo_por_acceso: bool,
+}
+
+impl ReglasAcceso {
+    /// Todas las reglas encendidas.
+    pub const COMPLETAS: Self = Self {
+        bloqueo_por_acceso: true,
+    };
+
+    /// ¿Se aplica la marca "sin acceso" de este contratista?
+    pub fn acceso_negado(self, tiene_acceso: bool) -> bool {
+        self.bloqueo_por_acceso && !tiene_acceso
+    }
+}
+
+/// [`verificar_acceso_con`] con todas las reglas encendidas.
 pub fn verificar_acceso(contratista: &Contratista, hoy: NaiveDate) -> ResultadoAcceso {
+    verificar_acceso_con(contratista, hoy, ReglasAcceso::COMPLETAS)
+}
+
+pub fn verificar_acceso_con(
+    contratista: &Contratista,
+    hoy: NaiveDate,
+    reglas: ReglasAcceso,
+) -> ResultadoAcceso {
     // Regla 0:
     // Si la empresa del contratista está inactiva, no puede ingresar bajo
     // ninguna circunstancia — sin importar su acceso individual.
@@ -23,10 +54,10 @@ pub fn verificar_acceso(contratista: &Contratista, hoy: NaiveDate) -> ResultadoA
         return ResultadoAcceso::Denegado(MotivoDenegacion::EmpresaInactiva);
     }
 
-    // Regla 1:
+    // Regla 1 (opcional, ver `ReglasAcceso`):
     // Si no tiene autorización de acceso,
     // no puede ingresar bajo ninguna circunstancia.
-    if !contratista.tiene_acceso {
+    if reglas.acceso_negado(contratista.tiene_acceso) {
         return ResultadoAcceso::Denegado(MotivoDenegacion::SinAcceso);
     }
 

@@ -1,7 +1,10 @@
 //! El acceso se niega con el mismo interruptor de siempre (`tiene_acceso`
-//! del contratista). Antes sólo lo miraba la puerta de contratistas: la
+//! del contratista), siempre que Root tenga encendida la función
+//! `bloqueo_por_acceso`. Antes sólo lo miraba la puerta de contratistas: la
 //! persona entraba igual como proveedor con la misma cédula. Ahora las dos
 //! puertas lo respetan, y no se esquiva cambiando el formato de la cédula.
+//! Con la función apagada (como arranca), nadie queda bloqueado por eso,
+//! pero la marca se conserva.
 
 use std::sync::Arc;
 
@@ -21,8 +24,12 @@ const NEGADA: &str = "112340567";
 const LIBRE: &str = "202220222";
 
 /// `NEGADA` es contratista con el acceso apagado. `LIBRE` es otra persona
-/// con el acceso encendido.
+/// con el acceso encendido. La función `bloqueo_por_acceso` encendida.
 fn nucleo() -> AppCore {
+    nucleo_con_bloqueo(true)
+}
+
+fn nucleo_con_bloqueo(bloqueo: bool) -> AppCore {
     let connection = Connection::open_in_memory().unwrap();
     initialize_database(&connection).unwrap();
     connection
@@ -37,7 +44,9 @@ fn nucleo() -> AppCore {
                  (2,'{LIBRE}','PERSONA LIBRE',1,'SWAT',0,1);
              INSERT INTO empresas_proveedor(id,nombre,activo,uuid) VALUES (1,'Proveedora',1,'ep-1');
              INSERT INTO gafetes(numero,tipo,estado)
-             VALUES (7,'PROVEEDOR','DISPONIBLE'),(8,'PROVEEDOR','DISPONIBLE');"
+             VALUES (7,'PROVEEDOR','DISPONIBLE'),(8,'PROVEEDOR','DISPONIBLE');
+             UPDATE funciones SET activa = {} WHERE clave = 'bloqueo_por_acceso';",
+            i64::from(bloqueo)
         ))
         .unwrap();
     let reloj = Arc::new(RelojFijo::new(
@@ -81,5 +90,21 @@ fn tampoco_entra_como_proveedor_en_ningun_formato() {
         );
     }
     core.registrar_ingreso_proveedor(&actor(), LIBRE, "Persona Libre", 1, None, 8)
+        .unwrap();
+}
+
+#[test]
+fn con_el_bloqueo_apagado_entra_como_contratista() {
+    let core = nucleo_con_bloqueo(false);
+
+    core.registrar_ingreso(&actor(), 1, MedioIngreso::Caminando, None, None)
+        .unwrap();
+}
+
+#[test]
+fn con_el_bloqueo_apagado_entra_como_proveedor() {
+    let core = nucleo_con_bloqueo(false);
+
+    core.registrar_ingreso_proveedor(&actor(), NEGADA, "Persona", 1, None, 7)
         .unwrap();
 }

@@ -46,6 +46,7 @@ pub mod contratistas;
 pub mod correo;
 pub mod empresas;
 pub mod exportacion;
+pub mod funciones;
 pub mod gafetes;
 pub mod gafetes_provisionales;
 pub mod historial;

@@ -17,6 +17,7 @@ use crate::tiempo::{Reloj, RelojSistema};
 mod accesos;
 mod autenticacion;
 mod correo;
+mod funciones;
 // Reusa `lenguaje_comandos` (parser+resolver), que no depende de terminal —
 // sin feature gate, a diferencia de `cli/` (el loop real).
 mod catalogos;
@@ -34,6 +35,7 @@ pub use accesos::{AvisosPermanencia, IngresoError, ResultadoSalidas, SalidaRecha
 pub use catalogos::{
     CorreccionDesdeGafete, buscar_auditoria_completo_con_conexion, buscar_auditoria_con_conexion,
 };
+pub use funciones::FuncionesError;
 pub use historial::{
     ExportarHistorialError, buscar_historial_completo_con_conexion,
     exportar_historial_seleccion_con_conexion, exportar_tabla_xlsx,

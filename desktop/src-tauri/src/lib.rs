@@ -308,6 +308,8 @@ fn manejador_de_comandos() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync 
         comandos::ingresos::registrar_ingreso,
         comandos::ingresos::registrar_salida,
         comandos::ingresos::registrar_salidas_contratistas,
+        comandos::funciones::listar_funciones,
+        comandos::funciones::establecer_funcion,
         comandos::personal_kof::listar_encargados_ruta,
         comandos::personal_kof::listar_encargados_ruta_seleccionables,
         comandos::personal_kof::crear_encargado_ruta,

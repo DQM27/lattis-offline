@@ -8,7 +8,7 @@ use crate::database::queries::ingresos::{
     FiltroHistorial, FiltroIngresosActivos, IngresoActivoLectura, IngresosQuery, PaginaHistorial,
 };
 use crate::database::repositories::empresa_repository::EmpresaRepository;
-use crate::domain::acceso::verificar_acceso;
+use crate::domain::acceso::{ReglasAcceso, verificar_acceso_con};
 use crate::domain::permanencia::{NivelPermanencia, UmbralesPermanencia, nivel_de_permanencia};
 use crate::domain::registro_ingreso::salida_es_cronologicamente_valida;
 use crate::domain::resultado_acceso::ResultadoAcceso;
@@ -163,14 +163,25 @@ where
     Q: IngresosQuery + ?Sized,
 {
     consultas: &'a Q,
+    reglas: ReglasAcceso,
 }
 
 impl<'a, Q> RegistroIngresoConsultaService<'a, Q>
 where
     Q: IngresosQuery + ?Sized,
 {
+    /// Con todas las reglas encendidas; [`Self::con_reglas`] aplica las que
+    /// dejó Root.
     pub fn new(consultas: &'a Q) -> Self {
-        Self { consultas }
+        Self {
+            consultas,
+            reglas: ReglasAcceso::COMPLETAS,
+        }
+    }
+
+    pub fn con_reglas(mut self, reglas: ReglasAcceso) -> Self {
+        self.reglas = reglas;
+        self
     }
 
     pub fn listar_activos(
@@ -185,7 +196,7 @@ where
             items: resultado
                 .items
                 .into_iter()
-                .map(|lectura| convertir_activo(lectura, hoy, ahora, umbrales))
+                .map(|lectura| convertir_activo(lectura, hoy, ahora, umbrales, self.reglas))
                 .collect(),
             total: resultado.total,
         })
@@ -207,6 +218,7 @@ fn convertir_activo(
     hoy: NaiveDate,
     ahora: DateTime<Utc>,
     umbrales: UmbralesPermanencia,
+    reglas: ReglasAcceso,
 ) -> IngresoActivoResumen {
     let contratista = crate::models::contratista::Contratista::reconstruir(
         lectura.contratista_id,
@@ -219,7 +231,7 @@ fn convertir_activo(
         lectura.tiene_acceso,
         lectura.empresa_activa,
     );
-    let resultado_acceso = verificar_acceso(&contratista, hoy);
+    let resultado_acceso = verificar_acceso_con(&contratista, hoy, reglas);
     let nivel_permanencia = nivel_de_permanencia(lectura.fecha_hora_ingreso, ahora, umbrales);
 
     IngresoActivoResumen {
@@ -249,6 +261,7 @@ where
     contratistas: &'a C,
     registros: &'a R,
     gafetes: &'a G,
+    reglas: ReglasAcceso,
 }
 
 impl<'a, C, R, G> RegistroIngresoService<'a, C, R, G>
@@ -257,12 +270,20 @@ where
     R: RegistroIngresoRepository + ?Sized,
     G: GafeteRepository + ?Sized,
 {
+    /// Con todas las reglas encendidas; [`Self::con_reglas`] aplica las que
+    /// dejó Root.
     pub fn new(contratistas: &'a C, registros: &'a R, gafetes: &'a G) -> Self {
         Self {
             contratistas,
             registros,
             gafetes,
+            reglas: ReglasAcceso::COMPLETAS,
         }
+    }
+
+    pub fn con_reglas(mut self, reglas: ReglasAcceso) -> Self {
+        self.reglas = reglas;
+        self
     }
 
     pub fn preparar_ingreso<E>(
@@ -285,7 +306,7 @@ where
                     rusqlite::Error::InvalidQuery,
                 ))
             })?;
-        let resultado_acceso = verificar_acceso(&contratista, hoy);
+        let resultado_acceso = verificar_acceso_con(&contratista, hoy, self.reglas);
         let requiere_gafete = contratista.requiere_gafete();
         let tiene_ingreso_activo = self
             .registros
@@ -378,7 +399,11 @@ where
             .buscar_por_id(contratista_id)?
             .ok_or(RegistroIngresoServiceError::ContratistaNoEncontrado)?;
 
-        let resultado_acceso = verificar_acceso(&contratista, fecha_costa_rica(fecha_hora_ingreso));
+        let resultado_acceso = verificar_acceso_con(
+            &contratista,
+            fecha_costa_rica(fecha_hora_ingreso),
+            self.reglas,
+        );
 
         if let ResultadoAcceso::Denegado(motivo) = resultado_acceso {
             return Err(RegistroIngresoServiceError::AccesoDenegado(motivo));

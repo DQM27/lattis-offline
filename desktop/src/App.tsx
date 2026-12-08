@@ -47,6 +47,7 @@ import {
   Truck,
   UserCheck,
   UserCog,
+  ToggleRight,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import marca from "./assets/marca.png";
@@ -101,6 +102,7 @@ const Historial = lazy(() => import("./pantallas/Historial"));
 const Auditoria = lazy(() => import("./pantallas/Auditoria"));
 const Gafetes = lazy(() => import("./pantallas/Gafetes"));
 const PersonalKof = lazy(() => import("./pantallas/PersonalKof"));
+const Funciones = lazy(() => import("./pantallas/Funciones"));
 const Ayuda = lazy(() => import("./pantallas/Ayuda"));
 const Usuarios = lazy(() => import("./pantallas/Usuarios"));
 const NuevoIngresoModal = lazy(() => import("./pantallas/NuevoIngresoModal"));
@@ -290,6 +292,7 @@ export type Seccion =
   | "gafetes"
   | "personalKof"
   | "usuarios"
+  | "funciones"
   | "ayuda";
 
 /** Las secciones del menú. Las que tienen `permiso` sólo aparecen para los
@@ -314,6 +317,7 @@ const TODAS_LAS_SECCIONES: {
   { id: "gafetes", etiqueta: "Gafetes", Icono: IdCard },
   { id: "personalKof", etiqueta: "Personal KOF", Icono: Truck, permiso: "personalKof" },
   { id: "usuarios", etiqueta: "Usuarios", Icono: UserCog, permiso: "usuarios" },
+  { id: "funciones", etiqueta: "Funciones", Icono: ToggleRight, permiso: "funciones" },
   // El manual de uso, también con F1 desde cualquier pantalla.
   { id: "ayuda", etiqueta: "Ayuda", Icono: CircleQuestionMark },
   // "Por correo", "Proveedores" y "KOF" ya no son secciones: se registran desde
@@ -669,6 +673,8 @@ function Shell({
                           <Ayuda senalBuscar={senalBuscarAyuda} />
                         ) : id === "usuarios" ? (
                           <Usuarios />
+                        ) : id === "funciones" ? (
+                          <Funciones />
                         ) : (
                           <PersonalKof />
                         )}
