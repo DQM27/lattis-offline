@@ -28,6 +28,7 @@ mod historial;
 mod importacion;
 mod personal_kof;
 mod proveedores;
+mod recuperacion_root;
 mod respaldos;
 mod tenedores_gafete;
 mod unidad_de_trabajo;
@@ -44,6 +45,7 @@ pub use historial::{
     exportar_historial_seleccion_con_conexion, exportar_tabla_xlsx,
     movimientos_completos_con_conexion, movimientos_en_orden_con_conexion,
 };
+pub use recuperacion_root::RecuperacionRootError;
 pub use tenedores_gafete::{ClaseTenedorGafete, OrigenTenedorGafete, TenedorGafete};
 pub use usuarios::{UsuarioCreado, UsuarioResumen};
 

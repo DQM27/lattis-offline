@@ -144,6 +144,8 @@ webview2-com = "=0.38.2"
 windows = { version = "=0.61.3", features = [
     "Win32_Security_Cryptography",
     "Win32_Foundation",
+    # Consola propia y entrada oculta de `--recuperar-root` (recuperacion.rs).
+    "Win32_System_Console",
 ] }
 # Generar la clave de 256 bits de SQLCipher (rand_core, misma versión que fija
 # el crate raíz para que Cargo unifique una sola copia) y borrarla de memoria

@@ -17,9 +17,14 @@ mod errores;
 mod estado;
 mod pdf;
 #[cfg(windows)]
+mod recuperacion;
+#[cfg(windows)]
 mod respaldos;
 
 use estado::GuiState;
+
+#[cfg(windows)]
+pub use recuperacion::{ARGUMENTO as ARGUMENTO_RECUPERAR_ROOT, recuperar_root_por_consola};
 
 /// Deja rastro de un fallo fatal de arranque en un archivo propio, sin
 /// depender de `tauri_plugin_log` -- a esta altura todavía no existe

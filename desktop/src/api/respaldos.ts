@@ -3,7 +3,12 @@ import { invoke } from "./invocar";
 // Respaldos locales cifrados. Espejo de `control_acceso::respaldos` y de
 // comandos/respaldos.rs.
 
-export type MotivoRespaldo = "diario" | "manual" | "antes_de_actualizar" | "antes_de_restaurar";
+export type MotivoRespaldo =
+  | "diario"
+  | "manual"
+  | "antes_de_actualizar"
+  | "antes_de_restaurar"
+  | "antes_de_recuperar_root";
 
 export interface RespaldoEnCarpeta {
   nombre: string;
@@ -44,6 +49,7 @@ export const TEXTO_MOTIVO: Record<MotivoRespaldo, string> = {
   manual: "Manual",
   antes_de_actualizar: "Antes de actualizar",
   antes_de_restaurar: "Antes de restaurar",
+  antes_de_recuperar_root: "Antes de recuperar Root",
 };
 
 /** `2026-12-08T15:30:15` → `08/12/2026 15:30`. */

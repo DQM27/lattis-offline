@@ -6,6 +6,7 @@ pub mod gafetes;
 pub mod gafetes_incidentes;
 pub mod ingresos;
 pub mod persona_adentro;
+pub mod recuperacion_root;
 pub mod reloj;
 pub mod usuarios;
 

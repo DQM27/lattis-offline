@@ -34,6 +34,8 @@ pub enum MotivoRespaldo {
     AntesDeActualizar,
     /// La base que había antes de restaurar otro respaldo.
     AntesDeRestaurar,
+    /// Antes de recuperar el acceso de Root por línea de comandos.
+    AntesDeRecuperarRoot,
 }
 
 impl MotivoRespaldo {
@@ -43,6 +45,7 @@ impl MotivoRespaldo {
             Self::Manual => "manual",
             Self::AntesDeActualizar => "antes-de-actualizar",
             Self::AntesDeRestaurar => "antes-de-restaurar",
+            Self::AntesDeRecuperarRoot => "antes-de-recuperar-root",
         }
     }
 
@@ -52,6 +55,7 @@ impl MotivoRespaldo {
             Self::Manual,
             Self::AntesDeActualizar,
             Self::AntesDeRestaurar,
+            Self::AntesDeRecuperarRoot,
         ]
         .into_iter()
         .find(|motivo| motivo.sufijo() == sufijo)
