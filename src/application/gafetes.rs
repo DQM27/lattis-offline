@@ -31,58 +31,28 @@ use crate::services::gafete_service::{AutorReporte, GafeteConsultaService, Gafet
 use super::{AppCore, verificar_actor_activo};
 
 /// Movimientos abiertos de cada tipo de gafete: `(numero, nombre)` de quien
-/// lo tiene puesto. Las cachés `*_remotos` son lo abierto por el otro
-/// dispositivo del sitio; un registro cerrado acá queda en
-/// `remotos_cerrados_aca` hasta que la nube lo confirme.
-fn consultas_en_uso(tipo: TipoGafete) -> (&'static [&'static str], &'static [&'static str]) {
+/// lo tiene puesto.
+fn consultas_en_uso(tipo: TipoGafete) -> &'static [&'static str] {
     match tipo {
-        TipoGafete::Contratista => (
-            &[
-                "SELECT gafete_numero, contratista_nombre FROM registro_ingresos
+        TipoGafete::Contratista => &[
+            "SELECT gafete_numero, contratista_nombre FROM registro_ingresos
                WHERE fecha_hora_salida IS NULL AND gafete_numero IS NOT NULL",
-            ],
-            &[
-                "SELECT gafete_numero, contratista_nombre FROM ingresos_remotos
-               WHERE gafete_numero IS NOT NULL
-                 AND uuid NOT IN (SELECT uuid FROM remotos_cerrados_aca)",
-            ],
-        ),
-        TipoGafete::Visita => (
-            &[
-                "SELECT mv.gafete_numero, cv.nombre FROM movimientos_visita mv
+        ],
+        TipoGafete::Visita => &[
+            "SELECT mv.gafete_numero, cv.nombre FROM movimientos_visita mv
                  JOIN cita_visitantes cv ON cv.id = mv.cita_visitante_id
                  WHERE mv.fecha_hora_salida IS NULL AND mv.gafete_numero IS NOT NULL",
-                "SELECT gafete_numero, nombre FROM registro_ingresos_correo
+            "SELECT gafete_numero, nombre FROM registro_ingresos_correo
                  WHERE fecha_hora_salida IS NULL",
-            ],
-            &[
-                "SELECT gafete_numero, nombre FROM movimientos_visita_remotos
-                 WHERE gafete_numero IS NOT NULL
-                   AND uuid NOT IN (SELECT uuid FROM remotos_cerrados_aca)",
-                "SELECT gafete_numero, nombre FROM ingresos_correo_remotos
-                 WHERE uuid NOT IN (SELECT uuid FROM remotos_cerrados_aca)",
-            ],
-        ),
-        TipoGafete::Proveedor => (
-            &[
-                "SELECT gafete_numero, nombre FROM registro_ingresos_proveedor
+        ],
+        TipoGafete::Proveedor => &[
+            "SELECT gafete_numero, nombre FROM registro_ingresos_proveedor
                WHERE fecha_hora_salida IS NULL",
-            ],
-            &[
-                "SELECT gafete_numero, nombre FROM ingresos_proveedor_remotos
-               WHERE uuid NOT IN (SELECT uuid FROM remotos_cerrados_aca)",
-            ],
-        ),
-        TipoGafete::ProvisionalKof => (
-            &[
-                "SELECT gafete_numero, encargado_nombre FROM prestamos_gafete_provisional
+        ],
+        TipoGafete::ProvisionalKof => &[
+            "SELECT gafete_numero, encargado_nombre FROM prestamos_gafete_provisional
                WHERE fecha_hora_devolucion IS NULL",
-            ],
-            &[
-                "SELECT gafete_numero, encargado_nombre FROM prestamos_gafete_provisional_remotos
-               WHERE uuid NOT IN (SELECT uuid FROM remotos_cerrados_aca)",
-            ],
-        ),
+        ],
     }
 }
 
@@ -157,8 +127,6 @@ impl AppCore {
         responsable: Option<PortadorGafete>,
         detalle: Option<&str>,
     ) -> Result<(), GafeteServiceError> {
-        // Se decide antes de abrir la transacción: consulta la sesión de nube.
-        let incluir_otro_equipo = self.incluir_otro_equipo(actor);
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)
                 .map_err(DatabaseError::from)?;
@@ -172,14 +140,7 @@ impl AppCore {
         let incidentes = SqliteGafetesIncidentes::new(&transaction);
         GafeteService::new(&gafetes).reportar_perdido(
             &incidentes,
-            |gafete| {
-                quien_tiene_puesto(
-                    &transaction,
-                    gafete.tipo,
-                    gafete.numero,
-                    incluir_otro_equipo,
-                )
-            },
+            |gafete| quien_tiene_puesto(&transaction, gafete.tipo, gafete.numero),
             id,
             responsable,
             detalle,
@@ -287,7 +248,7 @@ impl AppCore {
             tipo: Some(Igualdad::Incluye(tipo)),
             ..FiltroGafetes::default()
         })?;
-        let en_uso = gafetes_en_uso(&self.connection, tipo, self.incluir_otro_equipo(actor))?;
+        let en_uso = gafetes_en_uso(&self.connection, tipo)?;
 
         Ok(gafetes
             .into_iter()
@@ -301,22 +262,6 @@ impl AppCore {
             })
             .collect())
     }
-
-    /// Si la sesión puede usar la nube, "en uso" también mira lo abierto por
-    /// el otro equipo del sitio (las cachés `*_remotos`), mismo criterio que
-    /// `tenedores_del_gafete`.
-    #[cfg_attr(not(feature = "nube"), allow(clippy::unused_self))]
-    fn incluir_otro_equipo(&self, actor: &UsuarioSesion) -> bool {
-        #[cfg(feature = "nube")]
-        {
-            self.autorizar_uso_nube(actor).is_ok()
-        }
-        #[cfg(not(feature = "nube"))]
-        {
-            let _ = actor;
-            false
-        }
-    }
 }
 
 /// Quién tiene puesto cada gafete de **un** tipo: `(numero, nombre)`. Es la
@@ -327,14 +272,9 @@ impl AppCore {
 fn gafetes_en_uso(
     connection: &rusqlite::Connection,
     tipo: TipoGafete,
-    incluir_otro_equipo: bool,
 ) -> Result<Vec<(i64, String)>, DatabaseError> {
-    let (locales, remotas) = consultas_en_uso(tipo);
-    let consultas = locales
-        .iter()
-        .chain(remotas.iter().filter(|_| incluir_otro_equipo));
     let mut en_uso: Vec<(i64, String)> = Vec::new();
-    for sql in consultas {
+    for sql in consultas_en_uso(tipo) {
         let mut statement = connection.prepare(sql)?;
         let filas = statement
             .query_map(params![], |row| Ok((row.get(0)?, row.get(1)?)))?
@@ -349,9 +289,8 @@ fn quien_tiene_puesto(
     connection: &rusqlite::Connection,
     tipo: TipoGafete,
     numero: i64,
-    incluir_otro_equipo: bool,
 ) -> Result<Option<String>, DatabaseError> {
-    Ok(gafetes_en_uso(connection, tipo, incluir_otro_equipo)?
+    Ok(gafetes_en_uso(connection, tipo)?
         .into_iter()
         .find(|(en_uso, _)| *en_uso == numero)
         .map(|(_, nombre)| nombre))

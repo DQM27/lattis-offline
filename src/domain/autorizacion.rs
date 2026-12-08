@@ -23,14 +23,11 @@ pub enum Operacion {
     /// Entrar a la administración de usuarios. A quién puede administrar lo
     /// decide [`RolUsuario::puede_gestionar`].
     GestionarUsuarios,
-    /// Se va junto con el módulo de nube del núcleo.
-    UsarNube,
 }
 
 impl RolUsuario {
     pub fn puede(self, operacion: Operacion) -> bool {
         match operacion {
-            Operacion::UsarNube => true,
             Operacion::EditarCedulaContratista
             | Operacion::ActivarDesactivarContratista
             | Operacion::ActivarDesactivarEmpresa

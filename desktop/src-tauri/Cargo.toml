@@ -139,8 +139,7 @@ webview2-com = "=0.38.2"
 # "Win32_Security_Cryptography"/"Win32_Foundation": DPAPI (CryptProtectData/
 # CryptUnprotectData) para proteger la clave de SQLCipher en disco -- ver
 # clave_cifrado.rs. Ya NO trae "Win32_UI_WindowsAndMessaging" -- los
-# diálogos nativos (mostrar_error_fatal_y_salir/confirmar_reconstruccion_desde_nube
-# en lib.rs) dejaron el MessageBoxW crudo (feo, look de Windows 95) por
+# diálogos nativos (mostrar_error_fatal_y_salir en lib.rs) dejaron el MessageBoxW crudo (feo, look de Windows 95) por
 # rfd, que en Windows usa TaskDialogIndirect (el diálogo moderno).
 windows = { version = "=0.61.3", features = [
     "Win32_Security_Cryptography",

@@ -294,11 +294,6 @@ const GAFETE_OCUPADO: &str = "Gafete asignado a otra persona";
 const GAFETE_NO_REGISTRADO: &str = "Ese gafete no existe en el catálogo";
 const GAFETE_PERDIDO: &str = "Gafete perdido: no se puede asignar";
 
-#[cfg(feature = "nube")]
-fn gafete_en_otro_equipo(numero: i64) -> String {
-    format!("Gafete {numero} asignado en el otro equipo")
-}
-
 /// Una persona no puede estar adentro por dos vías a la vez (contratista,
 /// proveedor, por correo): el mismo texto para las tres.
 fn mensaje_adentro_por_otra_via(via: ViaIngreso) -> String {
@@ -619,258 +614,6 @@ pub fn mensaje_registro_ingreso(error: crate::application::IngresoError) -> Stri
     }
 }
 
-#[cfg(feature = "nube")]
-pub fn mensaje_ingreso_verificado(error: crate::application::IngresoVerificadoError) -> String {
-    use crate::application::IngresoVerificadoError;
-
-    match error {
-        IngresoVerificadoError::Servicio(error) => mensaje_ingreso(error),
-        IngresoVerificadoError::Bloqueado(bloqueo) => mensaje_bloqueo_ingreso(&bloqueo),
-        IngresoVerificadoError::GafeteOcupadoEnSitio { numero } => gafete_en_otro_equipo(numero),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_ingreso_proveedor_verificado(
-    error: crate::application::IngresoProveedorVerificadoError,
-) -> String {
-    use crate::application::IngresoProveedorVerificadoError;
-
-    match error {
-        IngresoProveedorVerificadoError::Servicio(error) => mensaje_ingreso_proveedor(error),
-        IngresoProveedorVerificadoError::ActivoEnOtroSitio { sitio } => {
-            format!("Esta cédula ya tiene un ingreso de proveedor activo en {sitio}")
-        }
-        IngresoProveedorVerificadoError::GafeteOcupadoEnSitio { numero } => {
-            gafete_en_otro_equipo(numero)
-        }
-        IngresoProveedorVerificadoError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_ingreso_correo_verificado(
-    error: crate::application::IngresoCorreoVerificadoError,
-) -> String {
-    use crate::application::IngresoCorreoVerificadoError;
-
-    match error {
-        IngresoCorreoVerificadoError::Servicio(error) => mensaje_ingreso_correo(error),
-        IngresoCorreoVerificadoError::ActivoEnOtroSitio { sitio } => {
-            format!("Esta persona ya tiene un ingreso por correo activo en {sitio}")
-        }
-        IngresoCorreoVerificadoError::GafeteOcupadoEnSitio { numero } => {
-            gafete_en_otro_equipo(numero)
-        }
-        IngresoCorreoVerificadoError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_entrada_visita_verificada(
-    error: crate::application::EntradaVisitaVerificadaError,
-) -> String {
-    use crate::application::EntradaVisitaVerificadaError;
-
-    match error {
-        EntradaVisitaVerificadaError::Servicio(error) => mensaje_cita(error),
-        EntradaVisitaVerificadaError::ActivoEnOtroSitio { sitio } => {
-            format!("El visitante ya tiene una visita activa en {sitio}")
-        }
-        EntradaVisitaVerificadaError::GafeteOcupadoEnSitio { numero } => {
-            gafete_en_otro_equipo(numero)
-        }
-        EntradaVisitaVerificadaError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_entrega_gafete_provisional_verificada(
-    error: crate::application::EntregaGafeteProvisionalVerificadaError,
-) -> String {
-    use crate::application::EntregaGafeteProvisionalVerificadaError;
-
-    match error {
-        EntregaGafeteProvisionalVerificadaError::Servicio(error) => {
-            mensaje_gafete_provisional(error)
-        }
-        EntregaGafeteProvisionalVerificadaError::GafeteOcupadoEnSitio { numero } => {
-            format!("Gafete {numero} prestado en el otro equipo")
-        }
-        EntregaGafeteProvisionalVerificadaError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-/// `RespuestaInesperada` trae el cuerpo crudo de la respuesta del receptor
-/// (puede incluir detalles internos de Postgres/PostgREST) -- nunca pasa a
-/// pantalla, mismo criterio que el resto de este módulo con los errores de
-/// `SQLite`.
-#[cfg(feature = "nube")]
-pub fn mensaje_nube(error: crate::nube::NubeError) -> String {
-    use crate::nube::NubeError;
-
-    match error {
-        NubeError::EquipoRetirado => {
-            "Este dispositivo fue retirado en el panel -- pida a un administrador un código de \
-             reconexión"
-                .into()
-        }
-        // No es un retiro (ver `NubeError::CredencialesInvalidas`): no se
-        // ofrece reconectar, se avisa a quien puede revisarlo.
-        NubeError::CredencialesInvalidas => {
-            "La nube no reconoce la clave de este dispositivo -- avise a un administrador".into()
-        }
-        NubeError::VersionDesactualizada => {
-            "Esta versión de la app ya no es compatible -- actualice la app para seguir sincronizando"
-                .into()
-        }
-        NubeError::CodigoVinculacionInvalido => {
-            "El código no es válido o ya venció -- pida uno nuevo en el panel".into()
-        }
-        NubeError::ClaveEnUso => {
-            "La clave de este equipo ya está vinculada a otro dispositivo -- pida ayuda a un \
-             administrador"
-                .into()
-        }
-        NubeError::SinCredencial => "Este dispositivo todavía no está vinculado a la nube".into(),
-        NubeError::Firmante(error) => {
-            log::error!("nube: {error}");
-            "No se pudo usar la clave de este dispositivo".into()
-        }
-        NubeError::Red(error) => {
-            log::warn!("nube: {error}");
-            "No se pudo conectar con la nube, intente de nuevo".into()
-        }
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_sincronizacion(error: crate::nube::SincronizacionError) -> String {
-    use crate::nube::SincronizacionError;
-
-    match error {
-        SincronizacionError::BaseLocal(error) => {
-            log::error!("sincronización: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
-        SincronizacionError::Red(error) => mensaje_nube(error),
-        SincronizacionError::RespuestaInesperada { status, cuerpo } => {
-            log::error!("sincronización: respuesta inesperada del receptor ({status}): {cuerpo}");
-            "El receptor rechazó el pedido, intente de nuevo más tarde".into()
-        }
-        SincronizacionError::FechaInvalida(error) => {
-            log::error!("sincronización: fecha inválida del receptor: {error}");
-            "El receptor mandó una fecha que no se pudo interpretar, intente de nuevo más tarde"
-                .into()
-        }
-        SincronizacionError::BasePorDescartar => {
-            "Este equipo se está cambiando de unidad: reinicie la app para terminar".into()
-        }
-    }
-}
-
-/// Traduce un cierre remoto en lote a lo que muestran las interfaces: cada
-/// grupo que falló lleva el mensaje de su error (el mismo para todos los de
-/// ese grupo), y lo que no tenía forma de uuid, el mensaje genérico de una
-/// salida que no se pudo registrar. Los rechazados salen en el orden en que
-/// se informaron: primero los inválidos, luego cada grupo fallido.
-#[cfg(feature = "nube")]
-pub fn mensaje_cierres_remotos(
-    resultado: crate::nube::ResultadoCierresRemotos,
-) -> crate::nube::ResumenCierresRemotos {
-    use crate::nube::{CierreRemotoRechazado, ResumenCierresRemotos};
-
-    let mut rechazados: Vec<CierreRemotoRechazado> = resultado
-        .invalidos
-        .into_iter()
-        .map(|uuid| CierreRemotoRechazado {
-            uuid,
-            mensaje: "No se pudo registrar la salida".into(),
-        })
-        .collect();
-    for fallo in resultado.fallidos {
-        let mensaje = mensaje_sincronizacion(fallo.error);
-        rechazados.extend(fallo.uuids.into_iter().map(|uuid| CierreRemotoRechazado {
-            uuid,
-            mensaje: mensaje.clone(),
-        }));
-    }
-    ResumenCierresRemotos {
-        cerrados: resultado.cerrados,
-        rechazados,
-    }
-}
-
-/// Todos los `uuids` rechazados con el mismo `mensaje`: para cuando ni
-/// siquiera se pudo intentar el cierre (sin sesión de nube, sin conexión
-/// local).
-#[cfg(feature = "nube")]
-pub fn rechazar_cierres_remotos(
-    uuids: &[String],
-    mensaje: &str,
-) -> crate::nube::ResumenCierresRemotos {
-    use crate::nube::{CierreRemotoRechazado, ResumenCierresRemotos};
-
-    ResumenCierresRemotos {
-        cerrados: Vec::new(),
-        rechazados: uuids
-            .iter()
-            .map(|uuid| CierreRemotoRechazado {
-                uuid: uuid.clone(),
-                mensaje: mensaje.to_owned(),
-            })
-            .collect(),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_gestion_nube(error: crate::application::GestionNubeError) -> String {
-    use crate::application::GestionNubeError;
-
-    match error {
-        GestionNubeError::OperacionNoAutorizada => {
-            "Sólo una sesión ROOT activa puede gestionar la nube".into()
-        }
-        GestionNubeError::UsoNoAutorizado => {
-            "Su sesión no está autorizada para usar la nube".into()
-        }
-        GestionNubeError::Sqlite(error) => {
-            log::error!("gestión de nube: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
-        GestionNubeError::Usuario(error) => {
-            log::error!("gestión de nube: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
-        GestionNubeError::Autenticacion(error) => mensaje_nube(error),
-        GestionNubeError::Sincronizacion(error) => mensaje_sincronizacion(error),
-        GestionNubeError::YaConfigurado => {
-            "Este dispositivo ya tiene usuarios locales -- no hace falta el arranque inicial".into()
-        }
-    }
-}
-
-/// Reconexión de un equipo retirado (ver `application::reconexion`).
-#[cfg(feature = "nube")]
-pub fn mensaje_reconexion(error: crate::application::ReconexionError) -> String {
-    use crate::application::ReconexionError;
-    use crate::nube::NubeError;
-
-    match error {
-        ReconexionError::NoRetirado => {
-            "Este equipo no está retirado: no hace falta reconectarlo".into()
-        }
-        ReconexionError::Nube(NubeError::CodigoVinculacionInvalido) => {
-            "El código de reconexión no es válido o ya venció -- pida uno nuevo en el panel".into()
-        }
-        ReconexionError::Nube(error) => mensaje_nube(error),
-        ReconexionError::Base(error) => {
-            log::error!("reconexión: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
-    }
-}
-
 /// Aviso de gente con más de 12 horas adentro (ver `domain::permanencia`).
 pub fn mensaje_permanencia_aviso(cantidad: usize) -> String {
     mensaje_permanencia(cantidad, 12)
@@ -900,8 +643,6 @@ pub const MENSAJE_ERROR_INESPERADO: &str =
 /// le sirve saber (qué hacer) se decide acá, no en la interfaz.
 pub fn mensaje_generico<E: std::fmt::Display>(error: E) -> String {
     log::error!("{error}");
-    #[cfg(feature = "nube")]
-    crate::errores::reportar_inesperado(&error);
     MENSAJE_ERROR_INESPERADO.into()
 }
 
@@ -918,25 +659,6 @@ pub fn mensaje_archivo<E: std::fmt::Display>(error: E) -> String {
 pub fn mensaje_tarea_interrumpida<E: std::fmt::Display>(contexto: &str, error: E) -> String {
     log::error!("{contexto}: {error}");
     format!("{contexto}, intente de nuevo")
-}
-
-/// El inicio de sesión contra Supabase Auth. `Red` trae el texto crudo de la
-/// librería HTTP: va al registro técnico y a pantalla sólo la causa en claro.
-#[cfg(feature = "nube")]
-pub fn mensaje_auth_supabase(error: crate::nube::AuthSupabaseError) -> String {
-    use crate::nube::AuthSupabaseError;
-
-    match error {
-        AuthSupabaseError::CredencialesInvalidas => "Cédula o contraseña incorrecta".into(),
-        AuthSupabaseError::Red(detalle) => {
-            log::warn!("auth supabase: {detalle}");
-            "No se pudo conectar con el servidor, revise la conexión a internet".into()
-        }
-        AuthSupabaseError::RespuestaInvalida => {
-            "El servidor devolvió una respuesta inesperada, intente de nuevo".into()
-        }
-        AuthSupabaseError::TokenInvalido => "La sesión no es válida o venció".into(),
-    }
 }
 
 /// Cómo se ve una línea de la revisión del gafete PRAIND.
@@ -1318,58 +1040,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "nube")]
-    #[test]
-    fn los_cierres_remotos_rechazados_llevan_su_motivo_y_los_cerrados_pasan_tal_cual() {
-        use crate::nube::{
-            CierreRemotoRechazado, FalloCierresRemotos, ResultadoCierresRemotos,
-            SincronizacionError,
-        };
-
-        let resumen = mensaje_cierres_remotos(ResultadoCierresRemotos {
-            cerrados: vec!["a".into(), "b".into()],
-            invalidos: vec!["no-es-uuid".into()],
-            fallidos: vec![FalloCierresRemotos {
-                uuids: vec!["c".into(), "d".into()],
-                error: SincronizacionError::RespuestaInesperada {
-                    status: 500,
-                    cuerpo: "boom".into(),
-                },
-            }],
-        });
-
-        assert_eq!(resumen.cerrados, ["a", "b"]);
-        let rechazo = |uuid: &str, mensaje: &str| CierreRemotoRechazado {
-            uuid: uuid.into(),
-            mensaje: mensaje.into(),
-        };
-        let del_receptor = "El receptor rechazó el pedido, intente de nuevo más tarde";
-        assert_eq!(
-            resumen.rechazados,
-            [
-                rechazo("no-es-uuid", "No se pudo registrar la salida"),
-                rechazo("c", del_receptor),
-                rechazo("d", del_receptor),
-            ]
-        );
-    }
-
-    #[cfg(feature = "nube")]
-    #[test]
-    fn rechazar_cierres_remotos_marca_todos_con_el_mismo_mensaje() {
-        let resumen = rechazar_cierres_remotos(&["a".into(), "b".into()], "Sin conexión");
-
-        assert!(resumen.cerrados.is_empty());
-        assert_eq!(resumen.rechazados.len(), 2);
-        assert!(
-            resumen
-                .rechazados
-                .iter()
-                .all(|r| r.mensaje == "Sin conexión")
-        );
-        assert_eq!(resumen.rechazados[1].uuid, "b");
-    }
-
     #[test]
     fn los_mensajes_de_proveedores_conservan_su_motivo() {
         assert_eq!(
@@ -1403,93 +1073,6 @@ mod tests {
             mensaje_ingreso_proveedor(ingreso),
             "No se pudo registrar el movimiento"
         );
-    }
-
-    #[cfg(feature = "nube")]
-    #[test]
-    fn el_cuerpo_crudo_de_una_respuesta_inesperada_no_llega_a_pantalla() {
-        let error = crate::nube::SincronizacionError::RespuestaInesperada {
-            status: 500,
-            cuerpo: "detalle interno de postgrest".into(),
-        };
-        assert_eq!(
-            mensaje_sincronizacion(error),
-            "El receptor rechazó el pedido, intente de nuevo más tarde"
-        );
-    }
-
-    /// Regresión: `GestionarNube` (exclusivo ROOT) y `UsarNube` (cualquier
-    /// rol) compartían la misma variante de error con un único mensaje
-    /// redactado sólo para el caso ROOT -- confundía a quien depuraba un
-    /// fallo de `UsarNube` haciéndole creer que era una función exclusiva
-    /// de ROOT (ver `application::nube::GestionNubeError`).
-    #[cfg(feature = "nube")]
-    #[test]
-    fn la_autorizacion_de_gestion_y_de_uso_de_la_nube_no_comparten_mensaje() {
-        use crate::application::GestionNubeError;
-
-        assert_eq!(
-            mensaje_gestion_nube(GestionNubeError::OperacionNoAutorizada),
-            "Sólo una sesión ROOT activa puede gestionar la nube"
-        );
-        assert_eq!(
-            mensaje_gestion_nube(GestionNubeError::UsoNoAutorizado),
-            "Su sesión no está autorizada para usar la nube"
-        );
-    }
-
-    /// Mismo criterio que `el_cuerpo_crudo_de_una_respuesta_inesperada_no_llega_a_pantalla`,
-    /// pero a través de la fachada que usa el puente móvil
-    /// (`mobile/rust-core/src/lib.rs`, `From<GestionNubeError> for
-    /// NucleoError`) -- confirma que ese camino tampoco filtra el cuerpo
-    /// crudo de la respuesta del receptor.
-    #[cfg(feature = "nube")]
-    #[test]
-    fn mensaje_gestion_nube_tampoco_filtra_el_cuerpo_crudo_de_sincronizacion() {
-        use crate::application::GestionNubeError;
-
-        let error = GestionNubeError::Sincronizacion(
-            crate::nube::SincronizacionError::RespuestaInesperada {
-                status: 500,
-                cuerpo: "detalle interno de postgrest".into(),
-            },
-        );
-        assert_eq!(
-            mensaje_gestion_nube(error),
-            "El receptor rechazó el pedido, intente de nuevo más tarde"
-        );
-    }
-
-    /// `EquipoRetirado`/`VersionDesactualizada` cada uno con su propio
-    /// mensaje -- no deben caer los dos en el mismo texto genérico (mismo
-    /// motivo que el test de arriba para gestión/uso), porque uno se resuelve
-    /// reconectando el equipo y el otro actualizando la app.
-    #[cfg(feature = "nube")]
-    #[test]
-    fn equipo_retirado_y_version_desactualizada_no_comparten_mensaje() {
-        use crate::nube::NubeError;
-
-        let retirado = mensaje_nube(NubeError::EquipoRetirado);
-        let desactualizada = mensaje_nube(NubeError::VersionDesactualizada);
-
-        assert_ne!(retirado, desactualizada);
-        assert!(retirado.contains("código de reconexión"));
-        assert!(desactualizada.contains("actualice"));
-    }
-
-    /// Incidente del 2026-10-26: un `401` le decía a la persona "fue
-    /// retirado" y le pedía reconectar un equipo que no estaba retirado.
-    /// Sólo `EquipoRetirado` habla de retiro y de reconexión.
-    #[cfg(feature = "nube")]
-    #[test]
-    fn solo_un_retiro_confirmado_habla_de_retiro_y_reconexion() {
-        use crate::nube::NubeError;
-
-        let no_reconocida = mensaje_nube(NubeError::CredencialesInvalidas);
-
-        assert!(!no_reconocida.contains("retirado"), "{no_reconocida}");
-        assert!(!no_reconocida.contains("reconexión"), "{no_reconocida}");
-        assert!(mensaje_nube(NubeError::EquipoRetirado).contains("retirado"));
     }
 
     /// Mismo texto que ya mostraba escritorio (`desktop/src/api/ingresos.ts`,
@@ -1551,23 +1134,6 @@ mod tests {
         let texto =
             mensaje_tarea_interrumpida("No se pudo enviar a la nube", "panicked at src/x.rs");
         assert_eq!(texto, "No se pudo enviar a la nube, intente de nuevo");
-    }
-
-    #[cfg(feature = "nube")]
-    #[test]
-    fn un_fallo_de_red_en_el_login_no_filtra_el_texto_de_la_libreria() {
-        use crate::nube::AuthSupabaseError;
-        let texto = mensaje_auth_supabase(AuthSupabaseError::Red(
-            "error sending request for url (https://x.supabase.co/auth/v1/token)".into(),
-        ));
-        assert_eq!(
-            texto,
-            "No se pudo conectar con el servidor, revise la conexión a internet"
-        );
-        assert_eq!(
-            mensaje_auth_supabase(AuthSupabaseError::CredencialesInvalidas),
-            "Cédula o contraseña incorrecta"
-        );
     }
 
     mod gafete_guardado {

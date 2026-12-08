@@ -17,8 +17,6 @@ use crate::tiempo::{Reloj, RelojSistema};
 mod accesos;
 mod autenticacion;
 mod citas;
-#[cfg(feature = "nube")]
-mod con_nube;
 mod correo;
 // Reusa `lenguaje_comandos` (parser+resolver), que no depende de terminal —
 // sin feature gate, a diferencia de `cli/` (el loop real).
@@ -26,12 +24,8 @@ mod catalogos;
 mod gafetes;
 mod gafetes_provisionales;
 mod historial;
-#[cfg(feature = "nube")]
-mod nube;
 mod otra_via;
 mod proveedores;
-#[cfg(feature = "nube")]
-mod reconexion;
 mod rutas;
 mod tenedores_gafete;
 mod unidad_de_trabajo;
@@ -42,24 +36,10 @@ pub use accesos::{AvisosPermanencia, IngresoError, ResultadoSalidas, SalidaRecha
 pub use catalogos::{
     CorreccionDesdeGafete, buscar_auditoria_completo_con_conexion, buscar_auditoria_con_conexion,
 };
-#[cfg(feature = "nube")]
-pub use con_nube::{
-    EntradaVisitaVerificadaError, EntregaGafeteProvisionalVerificadaError,
-    IngresoCorreoVerificadoError, IngresoProveedorVerificadoError, IngresoVerificadoError,
-    NuevoIngresoCorreo, NuevoIngresoProveedor, entregar_gafete_provisional_verificado,
-    registrar_entrada_visita_verificada, registrar_ingreso_correo_verificado,
-    registrar_ingreso_proveedor_verificado, registrar_ingreso_verificado,
-};
 pub use historial::{
     ExportarHistorialError, buscar_historial_completo_con_conexion,
     exportar_historial_seleccion_con_conexion, exportar_tabla_xlsx,
     movimientos_completos_con_conexion, movimientos_en_orden_con_conexion,
-};
-#[cfg(feature = "nube")]
-pub use nube::{GestionNubeError, MovimientoHistorialSitio, ResumenSincronizacion};
-#[cfg(feature = "nube")]
-pub use reconexion::{
-    ConfirmacionReconexion, ReconexionError, ResultadoReconexion, reconectar_equipo,
 };
 pub use tenedores_gafete::{ClaseTenedorGafete, OrigenTenedorGafete, TenedorGafete};
 pub use usuarios::{UsuarioCreado, UsuarioResumen};
@@ -104,18 +84,6 @@ pub struct AppCore {
     /// regla por defecto es 12 h / 14 h; sólo se cambia para probar (ver
     /// [`Self::establecer_umbrales_permanencia`]).
     umbrales_permanencia: UmbralesPermanencia,
-    /// Campo HERMANO de `connection`, nunca protegido por el mismo candado
-    /// que envuelve a este `AppCore` entero (`core_lock()`/`GuiState::core()`
-    /// del lado de quien lo sostiene) -- ver el doc-comment de
-    /// `crate::nube::CacheTokenDispositivo` sobre por qué.
-    #[cfg(feature = "nube")]
-    cache_token: crate::nube::CacheTokenDispositivo,
-    /// Versión de la app que abrió este `AppCore` (`env!("CARGO_PKG_VERSION")`
-    /// de escritorio/móvil, cada uno la suya -- este crate no puede saberla
-    /// solo). `None` hasta que quien llama la fija con
-    /// [`Self::establecer_version_app`]. Ver esa función para el porqué.
-    #[cfg(feature = "nube")]
-    version_app: Option<String>,
 }
 
 impl AppCore {
@@ -153,10 +121,6 @@ impl AppCore {
             connection,
             reloj,
             umbrales_permanencia: UmbralesPermanencia::default(),
-            #[cfg(feature = "nube")]
-            cache_token: crate::nube::CacheTokenDispositivo::new(),
-            #[cfg(feature = "nube")]
-            version_app: None,
         }
     }
 
@@ -186,19 +150,6 @@ impl AppCore {
                 crate::reloj_arranque::ms_desde_arranque().saturating_sub(ancla.arranque_ms)
             }),
         }
-    }
-
-    /// Fija la versión de la app para que viaje en CADA renovación de token
-    /// de dispositivo (`nube::autenticar_y_cachear`), no sólo en la
-    /// activación inicial -- para que el receptor pueda rechazar una versión
-    /// por debajo del mínimo aceptado en cualquier momento de la vida del
-    /// dispositivo, no sólo al configurarlo. Sin llamar a esto, el
-    /// comportamiento es exactamente el de antes (ninguna versión viaja
-    /// fuera de la activación). Ver
-    /// `docs/auditorias/plan-qa-buenas-practicas-2026-09-17.md`, punto 9.
-    #[cfg(feature = "nube")]
-    pub fn establecer_version_app(&mut self, version: impl Into<String>) {
-        self.version_app = Some(version.into());
     }
 
     pub fn abrir(path: impl AsRef<Path>) -> Result<Self, BootstrapError> {

@@ -1,8 +1,6 @@
 pub mod application;
 pub mod database;
 pub mod domain;
-#[cfg(feature = "nube")]
-pub mod errores;
 pub mod historial;
 pub mod instancia;
 // Sin feature gate a propósito: parser+resolver+ContextState no dependían de
@@ -12,8 +10,6 @@ pub mod instancia;
 pub mod lenguaje_comandos;
 pub mod mensajes;
 pub mod models;
-#[cfg(feature = "nube")]
-pub mod nube;
 pub mod reloj_arranque;
 pub mod services;
 pub mod telemetria;

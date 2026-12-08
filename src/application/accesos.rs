@@ -193,30 +193,17 @@ impl AppCore {
         }
     }
 
-    /// Cuánta gente lleva más de 12 h (aviso) y más de 14 h (crítico) adentro,
-    /// sumando los ingresos de este dispositivo y, si la sesión puede usar la
-    /// nube, los abiertos por otros dispositivos del sitio.
+    /// Cuánta gente lleva más de 12 h (aviso) y más de 14 h (crítico) adentro.
     pub fn avisos_permanencia(
         &self,
         actor: &UsuarioSesion,
     ) -> Result<AvisosPermanencia, RegistroIngresoServiceError> {
         let locales = self.listar_ingresos_activos(&FiltroIngresosActivos::default())?;
-        // `mut` sólo hace falta con la nube (ahí se suman los remotos).
-        #[cfg_attr(not(feature = "nube"), allow(unused_mut))]
-        let mut niveles: Vec<NivelPermanencia> = locales
+        let niveles: Vec<NivelPermanencia> = locales
             .items
             .iter()
             .map(|ingreso| ingreso.nivel_permanencia)
             .collect();
-        #[cfg(feature = "nube")]
-        if let Ok(remotos) = self.listar_ingresos_remotos(actor) {
-            niveles.extend(
-                remotos
-                    .iter()
-                    .map(|remoto| self.nivel_permanencia_de_entrada(&remoto.hora_entrada)),
-            );
-        }
-        #[cfg(not(feature = "nube"))]
         let _ = actor;
         Ok(AvisosPermanencia::desde(resumir_permanencia(niveles)))
     }
