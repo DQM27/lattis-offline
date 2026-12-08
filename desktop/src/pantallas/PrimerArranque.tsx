@@ -1,72 +1,47 @@
-import { useEffect, useEffectEvent, useState } from "react";
-import { equipoVinculado, prepararEquipoVinculado, vincularDispositivoInicial } from "../api";
-import { codigoCompleto, formatearCodigo } from "../componentes/CodigoVinculacion.logica";
+import { useState } from "react";
+import { crearRootInicial } from "../api";
+import ClaveRecuperacionModal from "./ClaveRecuperacionModal";
+import RestaurarRespaldoModal from "./RestaurarRespaldoModal";
+
+const LARGO_MINIMO_PASSWORD = 8;
 
 /**
- * Única pantalla cuando la base está vacía (`requiereConfiguracionInicial`
- * en `App.tsx`) -- sin login todavía, porque no hay ningún usuario con
- * quien autenticar. Canjear el código de vinculación que el panel generó
- * para este equipo trae el catálogo remoto completo
- * (contratistas/empresas/gafetes/usuarios) en el mismo paso; los usuarios
- * llegan con el centinela `SIN_PASSWORD_LOCAL` (ver
- * `src/nube/sincronizacion.rs`), así que el primer login de cualquiera de
- * ellos cae solo en "fijar contraseña".
- *
- * El código es de un solo uso y vence en minutos: no es una credencial. Al
- * canjearlo, este equipo genera su propia clave y sólo manda la parte
- * pública (ver `control_acceso::nube::firmante`).
+ * Única pantalla cuando la base no tiene usuarios (`requiereConfiguracionInicial`
+ * en `App.tsx`): se crea el superusuario (ROOT) de este equipo. Después se
+ * inicia sesión con él como con cualquier otro usuario. Con él nace la clave
+ * de recuperación de los respaldos, que se muestra una sola vez.
  */
 export default function PrimerArranque({ onListo }: { onListo: () => void }) {
-  const [codigo, setCodigo] = useState("");
+  const [cedula, setCedula] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmar, setConfirmar] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Un equipo que YA está vinculado (su clave sigue guardada) no necesita
-  // código: pasa al cambiar de unidad (se borró la base de la anterior) o
-  // tras reconstruir una base dañada. Baja los datos de su unidad solo; si
-  // falla, queda el formulario del código.
-  const [preparando, setPreparando] = useState(true);
-  // `onListo` llega nuevo en cada render de `App`: el efecto corre una sola vez.
-  const alListo = useEffectEvent(onListo);
-  useEffect(() => {
-    let vigente = true;
-    equipoVinculado()
-      .then(async (vinculado) => {
-        if (!vinculado) return;
-        await prepararEquipoVinculado();
-        if (vigente) alListo();
-      })
-      .catch((causa) => {
-        if (vigente) setError(String(causa));
-      })
-      .finally(() => {
-        if (vigente) setPreparando(false);
-      });
-    return () => {
-      vigente = false;
-    };
-  }, []);
+  const [restaurando, setRestaurando] = useState(false);
+  const [clave, setClave] = useState<string | null>(null);
 
-  if (preparando) {
-    return (
-      <div style={{ display: "flex", height: "100%", alignItems: "center", justifyContent: "center" }}>
-        <p role="status" style={{ color: "var(--muted)" }}>
-          Bajando los datos de la unidad…
-        </p>
-      </div>
-    );
-  }
+  const passwordCorta = password.length > 0 && password.length < LARGO_MINIMO_PASSWORD;
+  const noCoinciden = confirmar.length > 0 && confirmar !== password;
+  const completo =
+    cedula.trim() !== "" &&
+    nombre.trim() !== "" &&
+    password.length >= LARGO_MINIMO_PASSWORD &&
+    confirmar === password;
 
   async function alEnviar(evento: React.FormEvent) {
     evento.preventDefault();
-    if (!codigoCompleto(codigo)) return;
+    if (!completo) return;
     setEnviando(true);
     setError(null);
     try {
-      await vincularDispositivoInicial(codigo);
-      onListo();
-    } catch (error) {
-      setError(String(error));
-    } finally {
+      const claveRecuperacion = await crearRootInicial(cedula.trim(), nombre.trim(), password);
+      // La clave de recuperación nace con el superusuario: sin ella no hay
+      // respaldos. Se muestra antes de pasar al inicio de sesión.
+      if (claveRecuperacion) setClave(claveRecuperacion);
+      else onListo();
+    } catch (causa) {
+      setError(String(causa));
       setEnviando(false);
     }
   }
@@ -79,27 +54,61 @@ export default function PrimerArranque({ onListo }: { onListo: () => void }) {
         style={{ display: "flex", flexDirection: "column", gap: "1rem", padding: "1.75rem", width: "100%", maxWidth: 420 }}
       >
         <div>
-          <h2 style={{ margin: "0 0 0.35rem" }}>Vincular este equipo</h2>
+          <h2 style={{ margin: "0 0 0.35rem" }}>Crear el superusuario</h2>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: "var(--tam-base)" }}>
-            Escriba el código que muestra el panel de administración para este equipo. Vence en
-            pocos minutos y sirve una sola vez; al vincular se trae el catálogo, incluidos los
-            usuarios, y con eso ya se puede iniciar sesión.
+            Este equipo todavía no tiene usuarios. El superusuario puede administrar todo y crear
+            a los demás.
           </p>
         </div>
 
         <label className="campo">
-          Código de vinculación
+          Cédula
           <input
-            type="text"
             autoFocus
-            value={codigo}
-            onChange={(evento) => setCodigo(formatearCodigo(evento.target.value))}
-            placeholder="XXXX-XXXX-XX"
+            value={cedula}
+            onChange={(evento) => setCedula(evento.target.value)}
             autoComplete="off"
-            spellCheck={false}
             disabled={enviando}
-            style={{ fontFamily: "var(--fuente-mono, monospace)", letterSpacing: "0.12em", textAlign: "center" }}
           />
+        </label>
+
+        <label className="campo">
+          Nombre
+          <input
+            value={nombre}
+            onChange={(evento) => setNombre(evento.target.value)}
+            autoComplete="off"
+            disabled={enviando}
+          />
+        </label>
+
+        <label className="campo">
+          Contraseña
+          <input
+            type="password"
+            value={password}
+            onChange={(evento) => setPassword(evento.target.value)}
+            autoComplete="new-password"
+            placeholder={`Al menos ${LARGO_MINIMO_PASSWORD} caracteres`}
+            disabled={enviando}
+          />
+          {passwordCorta && (
+            <span className="login-error-campo">
+              Debe tener al menos {LARGO_MINIMO_PASSWORD} caracteres
+            </span>
+          )}
+        </label>
+
+        <label className="campo">
+          Confirmar contraseña
+          <input
+            type="password"
+            value={confirmar}
+            onChange={(evento) => setConfirmar(evento.target.value)}
+            autoComplete="new-password"
+            disabled={enviando}
+          />
+          {noCoinciden && <span className="login-error-campo">Las contraseñas no coinciden</span>}
         </label>
 
         {error && (
@@ -108,10 +117,23 @@ export default function PrimerArranque({ onListo }: { onListo: () => void }) {
           </p>
         )}
 
-        <button type="submit" className="boton boton-primario" disabled={enviando || !codigoCompleto(codigo)}>
-          {enviando ? "Vinculando…" : "Vincular y sincronizar"}
+        <button type="submit" className="boton boton-primario" disabled={enviando || !completo}>
+          {enviando ? "Creando…" : "Crear superusuario"}
+        </button>
+
+        <button
+          type="button"
+          className="boton boton-discreto"
+          disabled={enviando}
+          onClick={() => setRestaurando(true)}
+        >
+          ¿Viene de otro equipo? Restaurar desde un respaldo
         </button>
       </form>
+      {clave && <ClaveRecuperacionModal clave={clave} onListo={onListo} />}
+      {restaurando && (
+        <RestaurarRespaldoModal claveObligatoria onCerrar={() => setRestaurando(false)} />
+      )}
     </div>
   );
 }

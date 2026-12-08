@@ -1,6 +1,7 @@
 import { check } from "@tauri-apps/plugin-updater";
 import type { Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { respaldarAntesDeActualizar } from "./respaldos";
 
 export type { Update };
 
@@ -12,10 +13,19 @@ export function buscarActualizacion(): Promise<Update | null> {
   return check();
 }
 
-/** Descarga, instala y reinicia la app en la versión nueva. La firma ya se
- * verificó adentro de `downloadAndInstall()` contra `plugins.updater.pubkey`
- * — si no coincide, tira y esta promesa rechaza sin instalar nada. */
+/** Falló el respaldo previo: no se instaló nada. */
+export class ErrorRespaldoPrevio extends Error {}
+
+/** Respalda la base, descarga, instala y reinicia la app en la versión
+ * nueva. Si el respaldo falla no se instala nada. La firma ya se verificó
+ * adentro de `downloadAndInstall()` contra `plugins.updater.pubkey` — si no
+ * coincide, tira y esta promesa rechaza sin instalar nada. */
 export async function instalarActualizacion(actualizacion: Update): Promise<void> {
+  try {
+    await respaldarAntesDeActualizar();
+  } catch (causa) {
+    throw new ErrorRespaldoPrevio(`No se actualizó: falló el respaldo previo (${String(causa)})`);
+  }
   await actualizacion.downloadAndInstall();
   await relaunch();
 }

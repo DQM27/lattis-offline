@@ -1,6 +1,6 @@
 import { invoke } from "./invocar";
 import type { TipoIngreso } from "./contratistas";
-import { solicitarSincronizacionNube } from "../eventosNube";
+import { avisarCambioLocal } from "../eventosLocales";
 
 // Espejo de comandos/ingresos.rs — ver también src/services/registro_ingreso_service.rs
 // y src/domain/resultado_acceso.rs del núcleo.
@@ -54,13 +54,6 @@ export interface PreparacionIngreso {
   resultado_acceso: ResultadoAcceso;
   requiere_gafete: boolean;
   tiene_ingreso_activo: boolean;
-  /** Nombre del sitio donde este contratista tiene un ingreso abierto AHORA
-   * MISMO, si es otro distinto de este (`docs/pendientes.md`, "Chequeo
-   * cruzado de ingresos abiertos entre sitios"). Chequeo remoto de mejor
-   * esfuerzo — `null` también cuando no hubo forma de verificar (sin
-   * conexión, tardó demasiado), no sólo cuando de verdad no hay conflicto;
-   * en ese caso el registro sigue local, tal como offline. */
-  activo_en_otro_sitio: string | null;
   /** Números de gafete que este contratista debe actualmente
    * (`docs/plan-gafetes.md`) — puramente informativo, no bloquea el
    * ingreso. */
@@ -171,39 +164,34 @@ export async function registrarIngreso(
     gafete,
     placa,
   });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return resultado;
 }
 
 export async function registrarSalida(id: number): Promise<void> {
   await invoke("registrar_salida", { id });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
-/** Espejo de `ResultadoSalidasContratistas` (comandos/nube.rs). Cada rechazo
- * trae su motivo ya redactado por el núcleo. */
+/** Espejo de `application::ResultadoSalidas`. Cada rechazo trae su motivo ya
+ * redactado por el núcleo. */
 export interface ResultadoSalidasContratistas {
-  locales: { cerrados: number[]; rechazados: { id: number; mensaje: string }[] };
-  remotos: { cerrados: string[]; rechazados: { uuid: string; mensaje: string }[] };
+  cerrados: number[];
+  rechazados: { id: number; mensaje: string }[];
 }
 
-/** Da la salida a varios contratistas en UNA llamada: los de este equipo
- * (`locales`, ids de registro) y los abiertos por el otro dispositivo
- * (`remotos`, uuid). En vez de un comando y un aviso de sincronización por
- * persona, el núcleo los cierra en una transacción y un `PATCH` por cada 50, y
- * acá se avisa UNA sola vez a la nube. Una salida rechazada no frena a las
- * demás: vuelve en `rechazados`. Lanza sólo si no se pudo cerrar ninguna (el
- * reloj del equipo retrocedió, la sesión ya no es válida). */
+/** Da la salida a varios contratistas (ids de registro) en una sola
+ * transacción. Una salida rechazada no frena a las demás: vuelve en
+ * `rechazados`. Lanza sólo si no se pudo cerrar ninguna (el reloj del equipo
+ * retrocedió, la sesión ya no es válida). */
 export async function registrarSalidasContratistas(
-  locales: number[],
-  remotos: string[],
+  ids: number[],
 ): Promise<ResultadoSalidasContratistas> {
   const resultado = await invoke<ResultadoSalidasContratistas>("registrar_salidas_contratistas", {
-    locales,
-    remotos,
+    ids,
   });
-  if (resultado.locales.cerrados.length > 0 || resultado.remotos.cerrados.length > 0) {
-    solicitarSincronizacionNube();
+  if (resultado.cerrados.length > 0) {
+    avisarCambioLocal();
   }
   return resultado;
 }

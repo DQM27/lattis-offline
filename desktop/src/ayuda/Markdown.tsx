@@ -3,11 +3,11 @@ import {
   type Bloque,
   type EnLinea,
   leerEnLinea,
-} from "../../../supabase/functions/_shared/manual/markdown.ts";
+} from "./manual/markdown.ts";
 import {
   type DestinoEnlace,
   resolverEnlace,
-} from "../../../supabase/functions/_shared/manual/manual.ts";
+} from "./manual/manual.ts";
 
 /** Prefijo del `id` de cada título, para saltar a una sección por su ancla. */
 export const PREFIJO_ANCLA = "ayuda-";

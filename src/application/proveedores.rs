@@ -1,11 +1,10 @@
 //! Control de proveedores
 //! (`docs/features-futuras/plan-control-proveedores.md`) -- catálogo de
 //! empresas proveedoras con el molde simple de `catalogos.rs` (sólo actor
-//! activo, sin reloj), e ingreso/salida con el molde de `citas.rs`/
+//! activo, sin reloj), e ingreso/salida con el molde de
 //! `gafetes_provisionales.rs` (transacción `Immediate`, operador activo
 //! confirmado dentro de la misma transacción), más la validación del reloj
-//! del equipo que ya hacen contratistas, visitas y rutas
-//! (`queries::reloj`).
+//! del equipo (`queries::reloj`).
 
 use rusqlite::{Transaction, TransactionBehavior};
 
@@ -15,6 +14,7 @@ use crate::database::repositories::gafete_repository::SqliteGafeteRepository;
 use crate::database::repositories::registro_ingreso_proveedor_repository::{
     RegistroIngresoProveedorRepository, SqliteRegistroIngresoProveedorRepository,
 };
+use crate::domain::autorizacion::Operacion;
 use crate::models::empresa_proveedor::EmpresaProveedor;
 use crate::models::registro_ingreso_proveedor::RegistroIngresoProveedorActivoResumen;
 use crate::models::via_ingreso::ViaIngreso;
@@ -100,10 +100,10 @@ impl AppCore {
         Ok(id)
     }
 
-    /// Sin chequeo de rol, mismo criterio que `crear_empresa_proveedor` --
-    /// catálogo chico, cualquier actor activo administra empresas
-    /// proveedoras (a diferencia de `Empresa`, que sí distingue permisos por
-    /// rol vía `Operacion::ActivarDesactivarEmpresa`).
+    /// Crear una empresa proveedora es de cualquier actor activo (se hace al
+    /// registrar un ingreso); activarla o desactivarla, de Administrador o Root
+    /// (`Operacion::ActivarDesactivarEmpresa`), igual que una empresa
+    /// contratista.
     pub fn activar_empresa_proveedor(
         &self,
         actor: &UsuarioSesion,
@@ -129,9 +129,12 @@ impl AppCore {
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)
                 .map_err(DatabaseError::from)?;
-        verificar_actor_activo(&transaction, actor)
+        let actor_actual = verificar_actor_activo(&transaction, actor)
             .map_err(EmpresaProveedorServiceError::Database)?
             .ok_or(EmpresaProveedorServiceError::OperacionNoAutorizada)?;
+        if !actor_actual.rol.puede(Operacion::ActivarDesactivarEmpresa) {
+            return Err(EmpresaProveedorServiceError::OperacionNoAutorizada);
+        }
         let repositorio = SqliteEmpresaProveedorRepository::new(&transaction);
         let servicio = EmpresaProveedorService::new(&repositorio);
         if activa {
@@ -225,13 +228,10 @@ impl AppCore {
         IngresoProveedorService::new(&registros, &empresas, &gafetes).listar_activos()
     }
 
-    /// Regla: una cédula no puede tener dos ingresos de proveedor abiertos
-    /// en el mismo sitio. Mira los de este equipo y los del otro
-    /// dispositivo del sitio (caché `ingresos_proveedor_remotos`, que llena
-    /// la sincronización). El registro local vuelve a chequear lo suyo
+    /// Regla: una cédula no puede tener dos ingresos de proveedor abiertos.
+    /// El registro vuelve a chequearlo
     /// (`IngresoProveedorService::registrar_ingreso` → `IngresoActivo`);
-    /// esto es para avisar antes, mientras se tipea la cédula, y para
-    /// frenar el caso del otro dispositivo, que el registro local no ve.
+    /// esto es para avisar antes, mientras se tipea la cédula.
     pub fn proveedor_con_ingreso_activo_en_sitio(
         &self,
         cedula: &str,
@@ -244,18 +244,7 @@ impl AppCore {
         };
         let cedula = cedula.as_str();
         let registros = SqliteRegistroIngresoProveedorRepository::new(&self.connection);
-        if registros.buscar_ingreso_activo(cedula)?.is_some() {
-            return Ok(true);
-        }
-        self.connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM ingresos_proveedor_remotos
-                 WHERE NORMALIZAR_CEDULA(cedula) = ?1)",
-                [cedula],
-                |fila| fila.get(0),
-            )
-            .map_err(DatabaseError::from)
-            .map_err(IngresoProveedorServiceError::Database)
+        Ok(registros.buscar_ingreso_activo(cedula)?.is_some())
     }
 
     /// La otra vía (contratista o por correo) por la que esta cédula ya está
@@ -370,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn proveedor_con_ingreso_activo_mira_local_y_otro_dispositivo() {
+    fn proveedor_con_ingreso_activo_ve_la_cedula_en_cualquier_formato() {
         let (core, actor, empresa_id) = nucleo_con_usuario_empresa_y_gafete();
         assert!(
             !core
@@ -385,20 +374,6 @@ mod tests {
                 .unwrap()
         );
 
-        core.connection
-            .execute(
-                "INSERT INTO ingresos_proveedor_remotos (uuid, sitio_id, cedula, nombre,
-                     empresa_nombre, placa, gafete_numero, hora_entrada,
-                     usuario_entrada_nombre, dispositivo_entrada_id, actualizado_en)
-                 VALUES ('u1', 's1', '2-2222-2222', 'Ana', 'Maika', NULL, 8,
-                     '2026-09-16T11:00:00Z', 'Otro', 'd2', '2026-09-16T11:00:00Z')",
-                [],
-            )
-            .unwrap();
-        assert!(
-            core.proveedor_con_ingreso_activo_en_sitio("2-2222-2222")
-                .unwrap()
-        );
         assert!(
             !core
                 .proveedor_con_ingreso_activo_en_sitio("3-3333-3333")
@@ -410,6 +385,15 @@ mod tests {
     #[test]
     fn activar_y_desactivar_empresa_proveedor_redondea_el_viaje() {
         let (core, actor, empresa_id) = nucleo_con_usuario_empresa_y_gafete();
+
+        // Un Operador no puede: es de Administrador o Root.
+        assert!(matches!(
+            core.desactivar_empresa_proveedor(&actor, empresa_id),
+            Err(EmpresaProveedorServiceError::OperacionNoAutorizada)
+        ));
+        core.connection
+            .execute("UPDATE usuarios SET rol = 'ADMINISTRADOR' WHERE id = 1", [])
+            .unwrap();
 
         core.desactivar_empresa_proveedor(&actor, empresa_id)
             .unwrap();

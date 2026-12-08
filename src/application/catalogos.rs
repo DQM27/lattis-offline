@@ -14,7 +14,7 @@ use crate::database::queries::gafetes_incidentes::{
 };
 use crate::database::repositories::contratista_repository::SqliteContratistaRepository;
 use crate::database::repositories::empresa_repository::SqliteEmpresaRepository;
-use crate::domain::acceso::{aviso_acceso_en_lista, dias_para_vencer_praind, verificar_acceso};
+use crate::domain::acceso::{aviso_acceso_en_lista, dias_para_vencer_praind, verificar_acceso_con};
 use crate::domain::autorizacion::Operacion;
 use crate::domain::contratista::praind_vencido;
 use crate::mensajes::mensaje_aviso_acceso_lista;
@@ -95,9 +95,10 @@ impl AppCore {
         let query = SqliteContratistasQuery::new(&self.connection);
         let mut pagina = ContratistaConsultaService::new(&query).buscar_para_tabla(filtro)?;
         let hoy = fecha_costa_rica(self.reloj.ahora_utc());
+        let reglas = crate::database::queries::funciones::reglas_acceso(&self.connection)?;
         for contratista in &mut pagina.items {
             let aviso = aviso_acceso_en_lista(
-                contratista.tiene_acceso,
+                !reglas.acceso_negado(contratista.tiene_acceso),
                 contratista.fecha_vencimiento_praind,
                 hoy,
             );
@@ -116,7 +117,7 @@ impl AppCore {
                 contratista.tiene_acceso,
                 contratista.empresa_activa,
             );
-            contratista.estado_acceso = Some(verificar_acceso(&modelo, hoy).into());
+            contratista.estado_acceso = Some(verificar_acceso_con(&modelo, hoy, reglas).into());
             contratista.dias_para_vencer_praind = dias_para_vencer_praind(&modelo, hoy);
         }
         Ok(pagina)
@@ -220,10 +221,10 @@ impl AppCore {
     }
 
     /// Como [`Self::actualizar_contratista`], pero el acceso queda como
-    /// estaba: `datos.tiene_acceso` se ignora. Es lo que usa el escritorio,
-    /// donde nadie da ni quita el acceso (eso es sólo del panel web,
-    /// decisión del dueño 2026-10-24). Se decide dentro de la misma
-    /// transacción que lee el contratista, no con lo que mandó la pantalla.
+    /// estaba: `datos.tiene_acceso` se ignora. Lo usa la pantalla cuando no
+    /// toca el acceso (el toggle rápido de la grilla, o un Operador). Se
+    /// decide dentro de la misma transacción que lee el contratista, no con
+    /// lo que mandó la pantalla.
     pub fn actualizar_datos_contratista(
         &self,
         actor: &UsuarioSesion,

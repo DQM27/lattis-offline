@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { SeccionActivaProvider } from "../contexto/BarraEstadoContexto";
-import { EVENTO_CAMBIO_LOCAL_NUBE, EVENTO_NUBE_ACTUALIZADA } from "../eventosNube";
+import { EVENTO_CAMBIO_LOCAL } from "../eventosLocales";
 import { useRecargaVisible } from "./useRecargaVisible";
 
 /** Sección fija (siempre a la vista o siempre oculta). */
@@ -54,12 +54,11 @@ describe("useRecargaVisible", () => {
     expect(vista.result.current).toBe(1);
   });
 
-  it("oculta, un cambio local o una sincronización la deja pendiente", () => {
+  it("oculta, un cambio local la deja pendiente", () => {
     const vista = montarConActiva(0);
     vista.mostrar(false, 0);
     act(() => {
-      window.dispatchEvent(new Event(EVENTO_CAMBIO_LOCAL_NUBE));
-      window.dispatchEvent(new Event(EVENTO_NUBE_ACTUALIZADA));
+      window.dispatchEvent(new Event(EVENTO_CAMBIO_LOCAL));
     });
     expect(vista.result.current).toBe(0);
     vista.mostrar(true, 0);
@@ -76,7 +75,7 @@ describe("useRecargaVisible", () => {
   it("a la vista, los eventos no la tocan (cada pantalla escucha los suyos)", () => {
     const { result } = montar({ senal: 0, activa: true });
     act(() => {
-      window.dispatchEvent(new Event(EVENTO_CAMBIO_LOCAL_NUBE));
+      window.dispatchEvent(new Event(EVENTO_CAMBIO_LOCAL));
     });
     expect(result.current).toBe(0);
   });

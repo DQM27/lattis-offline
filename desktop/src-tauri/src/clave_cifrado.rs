@@ -18,13 +18,9 @@
 //! puesto también la clave, sin ninguna ganancia de confidencialidad real
 //! (DPAPI ya protege el blob esté donde esté). Separar las carpetas es
 //! puramente por resiliencia ante fallas correlacionadas, no por
-//! confidencialidad -- ver `docs/recuperacion-sitio-local.md` y
-//! `control_acceso::nube::credenciales::directorio_credenciales_roaming`
-//! (misma carpeta que la clave privada del dispositivo, por el mismo motivo).
+//! confidencialidad (ver [`directorio_clave`]).
 //!
-//! Este módulo es exclusivo de escritorio Windows (`cfg(windows)`); Android
-//! usa su propio Keystore (`AlmacenClaveKeystore.kt`), sin tocar nada de
-//! acá.
+//! Este módulo es exclusivo de escritorio Windows (`cfg(windows)`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -35,10 +31,7 @@ use windows::Win32::Security::Cryptography::{
 };
 use zeroize::Zeroizing;
 
-/// `pub(crate)` para que `recuperacion_local` sepa qué archivo poner en
-/// cuarentena junto con `control_acceso.db` -- una sola fuente de verdad
-/// para el nombre, en vez de repetir el literal.
-pub const NOMBRE_ARCHIVO_CLAVE: &str = "db_key.dat";
+const NOMBRE_ARCHIVO_CLAVE: &str = "db_key.dat";
 const LONGITUD_CLAVE: usize = 32;
 
 #[derive(Debug, thiserror::Error)]
@@ -65,14 +58,23 @@ pub enum ErrorClaveBaseDatos {
     /// Existe `control_acceso.db` pero no `db_key.dat` (o DPAPI no pudo
     /// desprotegerlo): NUNCA se genera una clave nueva encima de una base ya
     /// cifrada -- eso dejaría la base existente irrecuperable en silencio.
-    /// Una capa superior decide qué hacer (avisar, ofrecer reconstruir desde
-    /// la nube, etc.), este módulo sólo se niega a adivinar.
+    /// Quien abre la app muestra el error y no toca nada; este módulo sólo
+    /// se niega a adivinar.
     #[error(
         "existe una base de datos en {base} pero no se pudo recuperar su clave -- no se genera \
          una nueva para no dejarla irrecuperable",
         base = .ruta_base_datos.display()
     )]
     ClaveFaltanteConBaseExistente { ruta_base_datos: PathBuf },
+}
+
+/// `%APPDATA%\LattisOffline`: donde vive `db_key.dat`. Misma carpeta de
+/// datos que la base (`APP_DATA_DIRECTORY`), pero en el árbol roaming en vez
+/// de `%LOCALAPPDATA%`. `None` si `APPDATA` falta o no es una ruta absoluta.
+pub fn directorio_clave() -> Option<PathBuf> {
+    let raiz = PathBuf::from(std::env::var_os("APPDATA")?);
+    raiz.is_absolute()
+        .then(|| raiz.join(control_acceso::database::connection::APP_DATA_DIRECTORY))
 }
 
 /// Resuelve la clave de 256 bits para `SQLCipher` en `directorio` (deliberadamente
@@ -135,6 +137,32 @@ fn desproteger(blob: &[u8], ruta_clave: &Path) -> Result<Zeroizing<[u8; 32]>, Er
                 longitud,
             })?;
     Ok(Zeroizing::new(arreglo))
+}
+
+/// Guarda `datos` en `ruta` protegidos con DPAPI (mismo esquema que
+/// `db_key.dat`). Lo usa la clave de recuperación de los respaldos.
+pub fn guardar_protegido(ruta: &Path, datos: &[u8]) -> Result<(), ErrorClaveBaseDatos> {
+    let protegido = proteger(datos)?;
+    guardar_atomico(ruta, &protegido).map_err(|origen| ErrorClaveBaseDatos::Io {
+        ruta: ruta.to_path_buf(),
+        origen,
+    })
+}
+
+/// Lee lo que dejó [`guardar_protegido`]; `None` si el archivo no existe.
+pub fn leer_protegido(ruta: &Path) -> Result<Option<Zeroizing<Vec<u8>>>, ErrorClaveBaseDatos> {
+    match fs::read(ruta) {
+        Ok(blob) => descifrar_dpapi(&blob)
+            .map(|plano| Some(Zeroizing::new(plano)))
+            .ok_or_else(|| ErrorClaveBaseDatos::DesprotegerFallo {
+                ruta: ruta.to_path_buf(),
+            }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(origen) => Err(ErrorClaveBaseDatos::Io {
+            ruta: ruta.to_path_buf(),
+            origen,
+        }),
+    }
 }
 
 /// Nunca `CRYPTPROTECT_LOCAL_MACHINE`: ese flag permitiría que CUALQUIER
@@ -213,7 +241,7 @@ fn copiar_y_liberar(blob: CRYPT_INTEGER_BLOB) -> Vec<u8> {
 
 /// Escribe el blob protegido con un archivo temporal + rename atómico, para
 /// que un corte de energía a mitad de escritura nunca deje `db_key.dat` a
-/// medias (mismo patrón que `control_acceso::nube::credenciales::guardar_protegido_en`).
+/// medias.
 fn guardar_atomico(ruta: &Path, contenido: &[u8]) -> std::io::Result<()> {
     if let Some(directorio) = ruta.parent() {
         fs::create_dir_all(directorio)?;

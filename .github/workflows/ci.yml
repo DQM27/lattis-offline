@@ -10,78 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  test-android:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Instalar JDK 17
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Instalar Rust para el núcleo móvil de pruebas
-        uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable (2026-09-18)
-        with:
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        with:
-          workspaces: mobile/rust-core
-
-      # Sin este paso nadie lo detecta hasta que alguien corre `cargo fmt`
-      # a mano -- pasó de verdad: 6 archivos de mobile/rust-core llegaron
-      # sin formatear a `main` porque `test`/`test-gui` chequean fmt de SU
-      # propio crate, no de éste (ver docs/auditorias/plan-qa-buenas-practicas-2026-09-17.md).
-      - name: Formato (rustfmt, mobile/rust-core)
-        working-directory: mobile/rust-core
-        run: cargo fmt --check
-
-      - name: Instalar cargo-audit
-        uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2
-        with:
-          tool: cargo-audit
-
-      - name: Vulnerabilidades conocidas en dependencias (mobile/rust-core)
-        working-directory: mobile/rust-core
-        run: cargo audit
-
-      # Motor SQLite único (SQLite3MC, sin features): `libsqlite3-sys` enlaza
-      # esta librería estática al compilarse a sí misma, antes de que corra
-      # el build script de cualquier crate río abajo (ver
-      # sqlite3mc-vendor-lib/build.rs y `[env]` en .cargo/config.toml). Sin
-      # este paso previo, todo lo que compila de acá abajo falla en el link.
-      - name: Compilar SQLite3MC vendorizado (paso previo obligatorio)
-        run: cargo build --release --manifest-path sqlite3mc-vendor-lib/Cargo.toml
-
-      - name: Clippy (mobile/rust-core)
-        working-directory: mobile/rust-core
-        run: cargo clippy --all-targets
-
-      # Los bindings Kotlin de UniFFI se commitean a mano (ver mobile/README.md)
-      # y nada verificaba que siguieran al día con el núcleo Rust: pasó de
-      # verdad (2026-09-26) que `ResumenSincronizacion` ganó un campo en Rust
-      # y el `.kt` no -- UniFFI rechaza el buffer ("junk remaining") y TODA
-      # sincronización fallaba en Android. Se regeneran desde la librería
-      # del host (misma interfaz que el `.so` de Android) y se exige que no
-      # haya diferencias.
-      - name: Bindings Kotlin de UniFFI al día con el núcleo Rust
-        working-directory: mobile/rust-core
-        run: |
-          cargo build --lib
-          cargo run --features bindgen --bin uniffi-bindgen -- generate \
-            --library target/debug/libcontrol_acceso_mobile.so \
-            --language kotlin --no-format --out-dir "$RUNNER_TEMP/bindings"
-          diff -u ../android/app/src/main/java/uniffi/control_acceso_mobile/control_acceso_mobile.kt \
-            "$RUNNER_TEMP/bindings/uniffi/control_acceso_mobile/control_acceso_mobile.kt"
-
-      - name: Tests unitarios Android y compilación Kotlin
-        working-directory: mobile/android
-        run: ./gradlew testDebugUnitTest --stacktrace
-
   test:
     runs-on: windows-latest
     steps:
@@ -124,19 +52,14 @@ jobs:
       - name: Tests
         run: cargo test --verbose
 
-      # `nube` (módulo de sincronización con Supabase, `src/nube/`) y
-      # `cifrado-secreto-dispositivo` son las features reales que usa
-      # desktop/mobile (ver sus Cargo.toml) -- sin este paso, ninguno de los
-      # tres jobs de este workflow compila/lintea/testea ese módulo, porque
-      # desktop-tauri/mobile lo traen como dependencia de PATH (no
-      # workspace), y Clippy no lintea dependencias externas. Hallazgo real:
-      # 4 problemas de Clippy vivían sin detectar en `src/nube/sincronizacion.rs`
-      # hasta que alguien corrió esta combinación a mano.
-      - name: Clippy (features nube + cifrado-secreto-dispositivo)
-        run: cargo clippy --all-targets --features "nube,cifrado-secreto-dispositivo"
+      # `serde` es la función que usa el escritorio (ver su Cargo.toml): lo
+      # trae como dependencia de PATH, y Clippy no lintea dependencias, así
+      # que se revisa acá con ella puesta.
+      - name: Clippy (features serde + dev-auth)
+        run: cargo clippy --all-targets --features "serde,dev-auth"
 
-      - name: Tests (features nube + cifrado-secreto-dispositivo)
-        run: cargo test --verbose --features "nube,cifrado-secreto-dispositivo"
+      - name: Tests (features serde + dev-auth)
+        run: cargo test --verbose --features "serde,dev-auth"
 
   test-gui:
     runs-on: windows-latest

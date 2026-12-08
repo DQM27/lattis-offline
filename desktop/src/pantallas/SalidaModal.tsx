@@ -68,9 +68,8 @@ export default function SalidaModal({
 
   const buscadorRef = useRef<HTMLInputElement>(null);
 
-  // Incluye lo abierto por el otro dispositivo del mismo sitio, no sólo lo
-  // local, y de TODAS las clases (contratistas, proveedores, visitas por correo
-  // y KOF), la misma lista que la grilla de Activos: antes sólo buscaba
+  // Todas las clases (contratistas, proveedores, visitas por correo y KOF),
+  // la misma lista que la grilla de Activos: antes sólo buscaba
   // contratistas y el resto sólo se podía sacar desde la grilla.
   const cargarActivos = () => listarActivosUnificados().then(({ activos }) => setActivos(activos));
 

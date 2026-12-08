@@ -42,15 +42,9 @@ export default defineConfig({
   clearScreen: false,
   server: {
     strictPort: true,
-    // La Ayuda lee el manual de `docs/manual/` con el lector compartido de
-    // `supabase/functions/_shared/manual` (el mismo del panel), los dos fuera
-    // de esta carpeta.
+    // La Ayuda lee el manual de `docs/manual/`, fuera de esta carpeta.
     fs: {
-      allow: [
-        searchForWorkspaceRoot(process.cwd()),
-        "../docs/manual",
-        "../supabase/functions/_shared/manual",
-      ],
+      allow: [searchForWorkspaceRoot(process.cwd()), "../docs/manual"],
     },
     // Sin esto, el watcher de Vite vigila `src-tauri/target` (donde cargo
     // escribe los .dll/.exe de cada rebuild) y en Windows choca con esos

@@ -67,6 +67,8 @@ export function etiquetaCampo(campo: string): string {
       return "Activo";
     case "password":
       return "Contraseña";
+    case "acceso_root_recuperado":
+      return "Acceso de Root recuperado";
     default:
       return campo;
   }

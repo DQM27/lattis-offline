@@ -68,6 +68,10 @@ fn preparar_base(ruta: &Path) -> (i64, i64) {
     limpiar_base(ruta);
     let connection = Connection::open(ruta).unwrap();
     initialize_database(&connection).unwrap();
+    // La revocación del acceso sólo frena con el bloqueo por acceso encendido.
+    connection
+        .execute_batch("UPDATE funciones SET activa = 1 WHERE clave = 'bloqueo_por_acceso'")
+        .unwrap();
     connection
         .execute("INSERT INTO empresas (nombre) VALUES ('Empresa')", [])
         .unwrap();

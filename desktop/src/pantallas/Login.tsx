@@ -3,10 +3,9 @@ import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import marca from "../assets/marca.png";
-import { cambiarPasswordSupabase, esErrorLogin, login } from "../api";
+import { cambiarPassword, esErrorLogin, login } from "../api";
 import type { UsuarioSesion } from "../api";
 import { esquemaLogin, esquemaCambioObligatorio } from "./Login.logica";
-import UnidadOperativa from "../componentes/UnidadOperativa";
 import { SALUDO_DE_TEMPORADA } from "../componentes/temporada";
 import { useVersionApp } from "../componentes/useVersionApp";
 
@@ -14,14 +13,11 @@ type ValoresLogin = z.infer<typeof esquemaLogin>;
 
 type ValoresCambioObligatorio = z.infer<typeof esquemaCambioObligatorio>;
 
-/// Cuando `login` marca `debe_cambiar_password` -- usuario global recién
-/// creado en el panel, todavía con la temporal de un solo uso (ver
-/// docs/planes-implementados/plan-autenticacion-supabase-auth.md) -- queda pendiente este paso
-/// antes de dejarlo operar. La sesión YA está activa del lado de Rust
-/// (`login` la dejó iniciada); esto sólo cambia la contraseña, no vuelve a
-/// autenticar. `passwordActual` es la temporal que recién tipeó -- hace
-/// falta para que `cambiar_password_supabase` revalide del lado del
-/// backend antes de aceptar la nueva.
+/// Cuando `login` marca `debe_cambiar_password` -- el usuario entró con una
+/// clave temporal -- queda pendiente este paso antes de dejarlo operar. La
+/// sesión YA está activa del lado de Rust (`login` la dejó iniciada); esto
+/// sólo cambia la contraseña, no vuelve a autenticar. `passwordActual` es la
+/// temporal que recién tipeó: el núcleo la revalida antes de aceptar la nueva.
 function PasoCambioObligatorio({
   sesion,
   passwordActual,
@@ -43,7 +39,7 @@ function PasoCambioObligatorio({
 
   async function alEnviar(valores: ValoresCambioObligatorio) {
     try {
-      await cambiarPasswordSupabase(passwordActual, valores.passwordNueva);
+      await cambiarPassword(passwordActual, valores.passwordNueva);
       onListo(sesion);
     } catch (error) {
       setError("root", { message: String(error) });
@@ -113,12 +109,7 @@ function PasoCambioObligatorio({
   );
 }
 
-/// Una sola pantalla siempre, en cualquier sitio -- ya no existe el camino
-/// de "reclamar" una cuenta con solo la cédula
-/// (`services/password.rs::SIN_PASSWORD_LOCAL`, cerrado en
-/// docs/planes-implementados/plan-autenticacion-supabase-auth.md). `login` resuelve del lado
-/// del backend si esta cédula es local (ROOT del arranque inicial) o
-/// global (Supabase Auth) -- acá no hace falta saber cuál de las dos fue.
+/// Cédula y contraseña, verificadas contra la base local.
 export default function Login({
   onAutenticado,
 }: {
@@ -184,7 +175,6 @@ export default function Login({
             {SALUDO_DE_TEMPORADA && (
               <p className="text-sm font-semibold text-error">{SALUDO_DE_TEMPORADA}</p>
             )}
-            <UnidadOperativa className="login-unidad" />
           </div>
         </div>
 

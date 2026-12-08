@@ -9,7 +9,7 @@ use crate::services::autenticacion_service::{
 use crate::services::error::{AutenticacionError, UsuarioServiceError};
 use crate::services::usuario_service::{CrearRootInicialInput, UsuarioService};
 
-use super::{AppCore, verificar_actor_activo};
+use super::AppCore;
 
 impl AppCore {
     pub fn requiere_configuracion_inicial(&self) -> Result<bool, UsuarioServiceError> {
@@ -42,13 +42,25 @@ impl AppCore {
         UsuarioService::new(&repository).crear_root_inicial_con_hash(input, password_hash)
     }
 
+    /// Cambio de la propia contraseña de quien tiene la sesión (ver
+    /// `UsuarioService::cambiar_password`).
+    pub fn cambiar_password(
+        &self,
+        actor: &UsuarioSesion,
+        actual: &str,
+        nueva: &str,
+    ) -> Result<(), UsuarioServiceError> {
+        let repository = SqliteUsuarioRepository::new(&self.connection);
+        UsuarioService::new(&repository).cambiar_password(actor.id, actual, nueva)
+    }
+
     pub fn autenticar(
         &self,
         cedula: &str,
         password: &str,
     ) -> Result<UsuarioSesion, AutenticacionError> {
         let repository = SqliteUsuarioRepository::new(&self.connection);
-        AutenticacionService::new(&repository).autenticar(cedula, password, self.reloj.ahora_utc())
+        AutenticacionService::new(&repository).autenticar(cedula, password)
     }
 
     /// Ver `AutenticacionService::autenticar_con_estado` -- para un login
@@ -62,21 +74,7 @@ impl AppCore {
         password: &str,
     ) -> Result<(UsuarioSesion, bool), AutenticacionError> {
         let repository = SqliteUsuarioRepository::new(&self.connection);
-        AutenticacionService::new(&repository).autenticar_con_estado(
-            cedula,
-            password,
-            self.reloj.ahora_utc(),
-        )
-    }
-
-    /// `false` si `sesion` ya no corresponde a un usuario activo -- por
-    /// ejemplo, lo desactivaron en otro dispositivo y esta base recién lo
-    /// recibió por sync (ver `nube::sincronizar`,
-    /// `ResumenSincronizacion::sesion_expulsada`). Falla "abierto" (`true`)
-    /// ante un error de base de datos -- un glitch transitorio durante un
-    /// sync no debería expulsar a nadie por las dudas.
-    pub fn sesion_sigue_activa(&self, sesion: &UsuarioSesion) -> bool {
-        verificar_actor_activo(&self.connection, sesion).map_or(true, |usuario| usuario.is_some())
+        AutenticacionService::new(&repository).autenticar_con_estado(cedula, password)
     }
 
     /// Resuelve la cédula sin verificar todavía la contraseña — rápido, sólo `SQLite`. Permite
@@ -86,7 +84,7 @@ impl AppCore {
         cedula: &str,
     ) -> Result<CandidatoAutenticacion, AutenticacionError> {
         let repository = SqliteUsuarioRepository::new(&self.connection);
-        AutenticacionService::new(&repository).buscar_candidato(cedula, self.reloj.ahora_utc())
+        AutenticacionService::new(&repository).buscar_candidato(cedula)
     }
 
     /// Ver `AutenticacionService::resolver_identidad_local` -- para cuando

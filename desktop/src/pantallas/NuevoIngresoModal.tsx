@@ -5,7 +5,6 @@ import { FilaListaFlotante, ListaFlotante, SinResultados } from "../componentes/
 import { useListaFlotante, useNavegacionFlechas } from "../componentes/ListaFlotante.logica";
 import { useBusquedaContratistas } from "../componentes/useBusquedaContratistas";
 import { prepararIngreso, registrarIngreso } from "../api";
-import { precalentarNube } from "../api/nube";
 import type { ContratistaResumen, MedioIngreso, PreparacionIngreso } from "../api";
 import { avisosContratista, gafeteParaRegistrar } from "./NuevoIngresoModal.logica";
 
@@ -58,12 +57,6 @@ export default function NuevoIngresoModal({
     elegirContratista,
   );
 
-  // Mientras se escribe el nombre, las conexiones con la nube se calientan: la
-  // vista previa al elegir a la persona es sólo local, y la única verificación
-  // en la nube, al registrar, ya no paga conexión nueva (ver `precalentarNube`).
-  useEffect(() => {
-    void precalentarNube();
-  }, []);
 
   // Sin gafete no hay ningún campo que se lleve el `autoFocus` del
   // formulario — sin esto el foco se queda en el buscador y Enter no llega

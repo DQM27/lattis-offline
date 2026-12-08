@@ -8,7 +8,8 @@ use crate::domain::acceso::{AvisoAccesoLista, DIAS_ADVERTENCIA_PRAIND, EstadoAcc
 use crate::models::tipo_ingreso::TipoIngreso;
 
 /// ¿Hay un contratista con esta cédula y el acceso negado (`tiene_acceso`
-/// apagado, el mismo interruptor del panel web y del escritorio)? Lo usan
+/// apagado y la función `bloqueo_por_acceso` encendida, ver
+/// `queries::funciones`)? Lo usan
 /// las puertas de proveedores y visitas: a quien se le negó el acceso como
 /// contratista tampoco entra por ahí con la misma cédula. Compara en forma
 /// única (`NORMALIZAR_CEDULA`, ver `domain::cedula`), así que no se esquiva
@@ -22,6 +23,10 @@ pub fn cedula_con_acceso_negado(
              SELECT 1 FROM contratistas
              WHERE tiene_acceso = 0
                AND NORMALIZAR_CEDULA(cedula) = NORMALIZAR_CEDULA(?1)
+               AND EXISTS(
+                   SELECT 1 FROM funciones
+                   WHERE clave = 'bloqueo_por_acceso' AND activa = 1
+               )
          )",
         [cedula],
         |fila| fila.get(0),
@@ -301,10 +306,6 @@ impl ContratistasQuery for SqliteContratistasQuery<'_> {
                     FROM registro_ingresos AS r
                     WHERE r.contratista_id = c.id
                       AND r.fecha_hora_salida IS NULL
-                ) OR EXISTS (
-                    SELECT 1
-                    FROM ingresos_remotos AS rr
-                    WHERE rr.contratista_cedula = c.cedula
                 ),
                 c.praind_foto IS NOT NULL
              {CONTRATISTAS_FROM} {where_sql}

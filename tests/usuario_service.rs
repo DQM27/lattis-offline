@@ -1,6 +1,5 @@
-//! `UsuarioService` en un equipo: el arranque inicial (ROOT) y las
-//! búsquedas. El alta y la edición de usuarios se hacen sólo desde el panel
-//! web, y la contraseña se cambia sólo en escritorio, en Supabase Auth.
+//! `UsuarioService` en un equipo: el arranque inicial (ROOT), las búsquedas
+//! y el cambio de la propia contraseña.
 
 use rusqlite::Connection;
 
@@ -132,4 +131,33 @@ fn actualizar_datos_no_revierte_una_contrasena_cambiada_concurrentemente() {
     let final_usuario = servicio.buscar_por_id(id).unwrap();
     assert_eq!(final_usuario.password_hash, hash_nuevo);
     assert_eq!(final_usuario.nombre, "Nombre Nuevo");
+}
+
+#[test]
+fn cambiar_password_exige_la_actual_y_deja_la_nueva_como_definitiva() {
+    use control_acceso::services::autenticacion_service::AutenticacionService;
+
+    let connection = base();
+    let id = inicializar(&connection);
+    let repository = SqliteUsuarioRepository::new(&connection);
+    let servicio = UsuarioService::new(&repository);
+
+    assert!(matches!(
+        servicio.cambiar_password(id, "incorrecta", "nueva-clave-1"),
+        Err(UsuarioServiceError::PasswordActualIncorrecta)
+    ));
+    assert!(matches!(
+        servicio.cambiar_password(id, "password1", "corta"),
+        Err(UsuarioServiceError::PasswordDemasiadoCorto)
+    ));
+    servicio
+        .cambiar_password(id, "password1", "nueva-clave-1")
+        .unwrap();
+
+    let autenticacion = AutenticacionService::new(&repository);
+    assert!(autenticacion.autenticar("ROOT1", "password1").is_err());
+    let (_, debe_cambiar) = autenticacion
+        .autenticar_con_estado("ROOT1", "nueva-clave-1")
+        .unwrap();
+    assert!(!debe_cambiar);
 }

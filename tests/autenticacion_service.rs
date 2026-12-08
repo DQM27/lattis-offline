@@ -48,7 +48,7 @@ fn credenciales_correctas_devuelven_usuario_y_rol() {
     let id = guardar(&connection, true, generar_hash("password1").unwrap());
     let repository = SqliteUsuarioRepository::new(&connection);
     let usuario = AutenticacionService::new(&repository)
-        .autenticar("  1001  ", "password1", Utc::now())
+        .autenticar("  1001  ", "password1")
         .unwrap();
     assert_eq!(usuario.id, id);
     assert_eq!(usuario.cedula, "1001");
@@ -63,11 +63,11 @@ fn password_incorrecto_y_cedula_inexistente_no_revelan_diferencias() {
     let repository = SqliteUsuarioRepository::new(&connection);
     let servicio = AutenticacionService::new(&repository);
     assert!(matches!(
-        servicio.autenticar("1001", "incorrecta", Utc::now()),
+        servicio.autenticar("1001", "incorrecta"),
         Err(AutenticacionError::CredencialesInvalidas)
     ));
     assert!(matches!(
-        servicio.autenticar("9999", "password1", Utc::now()),
+        servicio.autenticar("9999", "password1"),
         Err(AutenticacionError::CredencialesInvalidas)
     ));
 }
@@ -78,7 +78,7 @@ fn usuario_inactivo_es_rechazado() {
     guardar(&connection, false, generar_hash("password1").unwrap());
     let repository = SqliteUsuarioRepository::new(&connection);
     assert!(matches!(
-        AutenticacionService::new(&repository).autenticar("1001", "password1", Utc::now()),
+        AutenticacionService::new(&repository).autenticar("1001", "password1"),
         Err(AutenticacionError::UsuarioInactivo)
     ));
 }
@@ -89,46 +89,29 @@ fn hash_corrupto_es_error_tecnico_sin_panico() {
     guardar(&connection, true, "corrupto".to_string());
     let repository = SqliteUsuarioRepository::new(&connection);
     assert!(matches!(
-        AutenticacionService::new(&repository).autenticar("1001", "password1", Utc::now()),
+        AutenticacionService::new(&repository).autenticar("1001", "password1"),
         Err(AutenticacionError::HashInvalido)
     ));
 }
 
 #[test]
-fn hash_cacheado_dentro_de_24h_se_acepta() {
+fn la_contrasena_local_no_vence_aunque_su_marca_sea_vieja() {
+    // Lattis en línea la aceptaba sólo 24 h desde el último login contra
+    // Supabase; sin nube es la única contraseña y no puede vencer.
     let connection = base();
-    let ahora = Utc::now();
     guardar_con_cache(
         &connection,
         true,
         generar_hash("password1").unwrap(),
-        Some(serializar_utc(ahora - chrono::Duration::hours(23))),
+        Some(serializar_utc(Utc::now() - chrono::Duration::days(3650))),
         false,
     );
     let repository = SqliteUsuarioRepository::new(&connection);
     assert!(
         AutenticacionService::new(&repository)
-            .autenticar("1001", "password1", ahora)
+            .autenticar("1001", "password1")
             .is_ok()
     );
-}
-
-#[test]
-fn hash_cacheado_pasado_24h_se_rechaza_como_sin_password_local() {
-    let connection = base();
-    let ahora = Utc::now();
-    guardar_con_cache(
-        &connection,
-        true,
-        generar_hash("password1").unwrap(),
-        Some(serializar_utc(ahora - chrono::Duration::hours(25))),
-        false,
-    );
-    let repository = SqliteUsuarioRepository::new(&connection);
-    assert!(matches!(
-        AutenticacionService::new(&repository).autenticar("1001", "password1", ahora),
-        Err(AutenticacionError::SinPasswordLocal)
-    ));
 }
 
 // Hallazgo de auditoría 2026-09-24 (MV-01/DF-03): un login LOCAL (sin
@@ -141,17 +124,16 @@ fn hash_cacheado_pasado_24h_se_rechaza_como_sin_password_local() {
 #[test]
 fn hash_cacheado_temporal_exige_cambio_de_password() {
     let connection = base();
-    let ahora = Utc::now();
     guardar_con_cache(
         &connection,
         true,
         generar_hash("temporal1").unwrap(),
-        Some(serializar_utc(ahora - chrono::Duration::hours(1))),
+        Some(serializar_utc(Utc::now() - chrono::Duration::hours(1))),
         true,
     );
     let repository = SqliteUsuarioRepository::new(&connection);
     let (sesion, debe_cambiar_password) = AutenticacionService::new(&repository)
-        .autenticar_con_estado("1001", "temporal1", ahora)
+        .autenticar_con_estado("1001", "temporal1")
         .unwrap();
     assert_eq!(sesion.cedula, "1001");
     assert!(
@@ -163,33 +145,16 @@ fn hash_cacheado_temporal_exige_cambio_de_password() {
 #[test]
 fn hash_cacheado_no_temporal_no_exige_cambio_de_password() {
     let connection = base();
-    let ahora = Utc::now();
     guardar_con_cache(
         &connection,
         true,
         generar_hash("password1").unwrap(),
-        Some(serializar_utc(ahora - chrono::Duration::hours(1))),
+        Some(serializar_utc(Utc::now() - chrono::Duration::hours(1))),
         false,
     );
     let repository = SqliteUsuarioRepository::new(&connection);
     let (_, debe_cambiar_password) = AutenticacionService::new(&repository)
-        .autenticar_con_estado("1001", "password1", ahora)
+        .autenticar_con_estado("1001", "password1")
         .unwrap();
     assert!(!debe_cambiar_password);
-}
-
-#[test]
-fn hash_sin_marca_de_cache_nunca_vence() {
-    // `password_hash_confirmado_en` en `None` -- ROOT/cuentas de antes de la
-    // migración a Supabase Auth -- sigue funcionando sin tope, aunque
-    // `ahora` esté muy lejos en el futuro.
-    let connection = base();
-    let ahora = Utc::now();
-    guardar(&connection, true, generar_hash("password1").unwrap());
-    let repository = SqliteUsuarioRepository::new(&connection);
-    assert!(
-        AutenticacionService::new(&repository)
-            .autenticar("1001", "password1", ahora + chrono::Duration::days(3650))
-            .is_ok()
-    );
 }

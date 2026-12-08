@@ -5,7 +5,6 @@ import ErrorBoundary from "./componentes/ErrorBoundary";
 import NieveNavidena from "./componentes/NieveNavidena";
 import "./index.css";
 import { instalarCapturaDeErrores } from "./errores";
-import { iniciarTelemetria } from "./telemetria";
 import { temaInicial } from "./componentes/SelectorTema.logica";
 
 // El menú contextual nativo del WebView (Atrás/Actualizar/Guardar como/
@@ -24,9 +23,6 @@ document.documentElement.setAttribute("data-theme", temaInicial());
 
 // Antes de montar React: un error del primer render también se reporta.
 instalarCapturaDeErrores();
-
-// Mide lo que diga la orden de telemetría de este equipo (ver `telemetria.ts`).
-void iniciarTelemetria();
 
 const raiz = document.getElementById("root");
 if (!raiz) {

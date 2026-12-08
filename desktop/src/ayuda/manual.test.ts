@@ -4,13 +4,13 @@ import {
   leerEnLinea,
   leerMarkdown,
   textoPlano,
-} from "../../../supabase/functions/_shared/manual/markdown.ts";
+} from "./manual/markdown.ts";
 import {
   armarManual,
   resolverEnlace,
-} from "../../../supabase/functions/_shared/manual/manual.ts";
-import { buscarEnManual, normalizar } from "../../../supabase/functions/_shared/manual/buscar.ts";
-import type { Bloque } from "../../../supabase/functions/_shared/manual/markdown.ts";
+} from "./manual/manual.ts";
+import { buscarEnManual, normalizar } from "./manual/buscar.ts";
+import type { Bloque } from "./manual/markdown.ts";
 import { manual } from "./contenido";
 
 describe("leerMarkdown", () => {

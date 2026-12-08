@@ -1,23 +1,18 @@
 //! Último instante que selló el reloj de ESTE equipo en cualquiera de los
-//! dominios operativos (contratistas, visitas, rutas, proveedores y
-//! correo). Base de la comprobación "¿el reloj del equipo retrocedió?" de
-//! proveedores y correo, que hasta ahora no la hacían (contratistas,
-//! visitas y rutas sí).
+//! dominios operativos (contratistas, proveedores y correo). Base
+//! de la comprobación "¿el reloj del equipo retrocedió?".
 //!
 //! Mismo criterio que `ingresos::ultimo_instante_movimiento`: una salida
-//! que dio el otro dispositivo del sitio llega por la sincronización con
-//! `usuario_salida_id = NULL` y la hora del reloj de ese otro equipo. No
-//! cuenta: si ese reloj va adelantado, bloquearía aquí todo registro aunque
-//! el reloj propio esté bien. Las entradas siempre son propias (lo que
-//! abrió el otro equipo vive en las cachés `*_remotos`).
+//! con `usuario_salida_id = NULL` no la selló este equipo (vino con el
+//! historial importado de la versión en la nube, con la hora del reloj de
+//! otro equipo). No cuenta: si ese reloj iba adelantado, bloquearía aquí
+//! todo registro aunque el reloj propio esté bien.
 
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 
 use crate::database::error::DatabaseError;
 use crate::database::queries::ingresos::ultimo_instante_movimiento;
-use crate::database::repositories::movimiento_visita_repository::ultimo_instante_movimiento_visita;
-use crate::database::repositories::salida_ruta_repository::ultimo_instante_salida_ruta;
 use crate::tiempo::parsear_utc;
 
 const ULTIMO_INSTANTE_PROVEEDOR_Y_CORREO_SQL: &str = "
@@ -46,15 +41,13 @@ fn ultimo_instante_proveedor_y_correo(
         .transpose()
 }
 
-/// Máximo entre los cinco dominios operativos -- `None` si este equipo
+/// Máximo entre los dominios operativos -- `None` si este equipo
 /// nunca registró ningún movimiento.
 pub fn ultimo_instante_operativo(
     connection: &Connection,
 ) -> Result<Option<DateTime<Utc>>, DatabaseError> {
     Ok([
         ultimo_instante_movimiento(connection)?,
-        ultimo_instante_movimiento_visita(connection)?,
-        ultimo_instante_salida_ruta(connection)?,
         ultimo_instante_proveedor_y_correo(connection)?,
     ]
     .into_iter()
@@ -146,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn ignora_la_salida_que_dio_el_otro_dispositivo() {
+    fn ignora_la_salida_sin_usuario_de_este_equipo() {
         let connection = conexion();
         connection
             .execute(

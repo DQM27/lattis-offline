@@ -5,22 +5,14 @@ import { invoke } from "./invocar";
 export interface EstadoCarne {
   /** Ruta del carné vigente; `null` si el contratista no tiene. */
   clave: string | null;
-  /** Ya está guardado en este equipo: se ve sin internet. */
+  /** La imagen está guardada en la base. */
   guardado: boolean;
-  /** El contratista ya llegó a la nube (hace falta para cargar). */
-  sincronizado: boolean;
-}
-
-export interface PermisosCarne {
-  puede_ver: boolean;
+  /** Quien tiene la sesión puede cargar o reemplazar el carné (Administrador o Root). */
   puede_cargar: boolean;
-  es_admin: boolean;
-  sin_conexion: boolean;
 }
 
 export interface CargaCarne {
-  clave: string | null;
-  nombre_en_origen: string | null;
+  clave: string;
   bytes: number;
   tipo_mime: string;
 }
@@ -29,11 +21,7 @@ export function estadoCarnePraind(contratistaId: number): Promise<EstadoCarne> {
   return invoke("estado_carne_praind", { contratistaId });
 }
 
-export function permisosCarnePraind(): Promise<PermisosCarne> {
-  return invoke("permisos_carne_praind");
-}
-
-/** Los bytes del carné (de este equipo si ya se abrió; si no, de la nube). */
+/** Los bytes del carné guardado en este equipo. */
 export async function verCarnePraind(contratistaId: number): Promise<Uint8Array<ArrayBuffer>> {
   return comoBytes(await invoke<unknown>("ver_carne_praind", { contratistaId }));
 }
@@ -50,14 +38,6 @@ export function comoBytes(respuesta: unknown): Uint8Array<ArrayBuffer> {
   }
   if (Array.isArray(respuesta)) return Uint8Array.from(respuesta as number[]);
   throw new Error("El gafete PRAIND llegó en un formato inesperado.");
-}
-
-export function cargarCarnePraindDesdeQr(
-  contratistaId: number,
-  enlace: string,
-  soloPrevisualizar: boolean,
-): Promise<CargaCarne> {
-  return invoke("cargar_carne_praind_desde_qr", { contratistaId, enlace, soloPrevisualizar });
 }
 
 /** Sube la imagen en binario; el contratista va en una cabecera. */

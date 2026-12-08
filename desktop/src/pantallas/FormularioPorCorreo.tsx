@@ -1,19 +1,17 @@
 import { useEffect, useState } from "react";
 import { listarTodosLosCorreosActivos, registrarIngresoCorreo } from "../api/correo";
 import type { MedioIngreso } from "../api";
-import { precalentarNube } from "../api/nube";
 import { textoGafete, validarNumeroGafete } from "../busqueda";
 import { nombreMientrasSeEscribe } from "../nombres";
 
 /**
  * Visita autorizada por correo: el guarda la registra a mano porque quien
- * la autoriza mandó un correo en vez de agendarla en la web. Lo usa
- * `NuevaVisitaModal` en el modo "Por correo" (antes era la sección aparte
- * "Por correo"). Gafete de VISITA obligatorio. Medio de ingreso igual que el
+ * la autoriza mandó un correo. Lo usa `IngresoCorreoModal`. Gafete de VISITA
+ * obligatorio. Medio de ingreso igual que el
  * de contratistas: "Caminando" o "Vehículo" con su placa.
- * Las reglas las valida el núcleo (`registrar_ingreso_correo_verificado`);
+ * Las reglas las valida el núcleo (`registrar_ingreso_correo`);
  * acá sólo se pide lo mínimo para no mandar un formulario incompleto. No se
- * cierra al registrar, igual que el check-in: queda listo para la próxima.
+ * cierra al registrar: queda listo para la próxima.
  */
 export function FormularioPorCorreo({
   cedulaInicial = "",
@@ -33,11 +31,6 @@ export function FormularioPorCorreo({
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  // Mientras se escribe, las conexiones con la nube se calientan (ver
-  // `precalentarNube`).
-  useEffect(() => {
-    void precalentarNube();
-  }, []);
 
   useEffect(() => {
     // Sólo alimenta el aviso "ya está adentro": si falla, igual se registra
@@ -65,7 +58,7 @@ export function FormularioPorCorreo({
         // En mayúscula como el resto de los datos: el campo ya se ve así
         // mientras se escribe (regla global de `input` en index.css).
         motivo: motivo.trim().toUpperCase(),
-        // Sin placa = caminando (así lo guarda la nube).
+        // Sin placa = caminando.
         placa: medio === "Vehiculo" ? placa.trim() : null,
         gafete_numero: gafete.numero,
       });

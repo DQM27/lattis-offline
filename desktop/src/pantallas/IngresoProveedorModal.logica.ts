@@ -1,18 +1,18 @@
-import type { HistorialIngresoProveedorRemoto } from "../api/proveedores";
+import type { HistorialIngresoProveedor } from "../api/proveedores";
 import { nombreMientrasSeEscribe } from "../nombres";
 
-/** Un proveedor que ya ingresó alguna vez al sitio, con los datos de su
+/** Un proveedor que ya ingresó alguna vez, con los datos de su
  * ingreso más reciente. */
 export interface ProveedorConocido {
   cedula: string;
   nombre: string;
-  empresa_nombre: string | null;
+  empresa_nombre: string;
 }
 
 /** Un proveedor por cédula, con el nombre y la empresa de su ingreso más
  * reciente, ordenados del más reciente al más viejo. */
 export function proveedoresConocidos(
-  historial: Pick<HistorialIngresoProveedorRemoto, "cedula" | "nombre" | "empresa_nombre" | "fecha_hora_ingreso">[],
+  historial: Pick<HistorialIngresoProveedor, "cedula" | "nombre" | "empresa_nombre" | "fecha_hora_ingreso">[],
 ): ProveedorConocido[] {
   const ordenado = [...historial].sort((a, b) =>
     b.fecha_hora_ingreso.localeCompare(a.fecha_hora_ingreso),

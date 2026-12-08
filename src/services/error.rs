@@ -1,5 +1,4 @@
 use crate::database::error::DatabaseError;
-use crate::domain::cita::MotivoDenegacionVisita;
 use crate::domain::resultado_acceso::MotivoDenegacion;
 use crate::models::gafete::EstadoGafete;
 use crate::models::via_ingreso::ViaIngreso;
@@ -150,10 +149,8 @@ pub enum RegistroIngresoServiceError {
     AccesoDenegado(MotivoDenegacion),
     #[error("El contratista ya tiene un ingreso activo")]
     IngresoActivo,
-    #[error("El contratista ya tiene un ingreso activo en el otro dispositivo del sitio")]
-    IngresoActivoEnOtroDispositivo,
-    /// La misma persona ya está adentro como proveedor o por correo, en este
-    /// equipo o en el otro de la unidad (`queries::persona_adentro`).
+    /// La misma persona ya está adentro como proveedor o por correo
+    /// (`queries::persona_adentro`).
     #[error("Esta persona ya está adentro por otra vía: {0:?}")]
     AdentroPorOtraVia(ViaIngreso),
     /// El medio de ingreso es `Vehiculo` y no se indicó placa
@@ -197,167 +194,8 @@ pub enum RegistroIngresoServiceError {
     Database(#[from] DatabaseError),
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum CitaServiceError {
-    /// Esta cédula no aparece en NINGUNA cita conocida por este
-    /// dispositivo -- distinto de `SinCitaVigente`: acá no hay nada que
-    /// mostrarle al guardia (ni anfitrión, ni motivo), la persona
-    /// simplemente no tiene ninguna visita agendada.
-    #[error("No hay ninguna visita agendada para esta cédula")]
-    SinCitaRegistrada,
-    /// Esta cédula tiene el acceso negado como contratista: aunque tenga
-    /// una visita agendada, no entra.
-    #[error("Esta persona tiene el acceso denegado")]
-    AccesoNegado,
-    /// Existe al menos una cita para esta cédula, pero ninguna aplica hoy
-    /// -- el motivo viaja en la variante (de la cita más relevante, ver
-    /// `MotivoDenegacionVisita::relevancia`) para que la interfaz diga
-    /// algo útil: "tiene visita para el martes 6 de octubre", "fue
-    /// cancelada", "venció el...".
-    #[error("No hay ninguna visita vigente para esta cédula: {motivo:?}")]
-    SinCitaVigente {
-        motivo: MotivoDenegacionVisita,
-        /// De la cita que explica el motivo, para que la portería sepa a
-        /// quién llamar.
-        anfitrion: String,
-    },
-    /// Esta cédula ya tiene un movimiento de visita abierto -- mismo criterio
-    /// que `RegistroIngresoServiceError::IngresoActivo`, no se puede entrar
-    /// dos veces sin salir primero. Lleva el nombre del visitante para el
-    /// mensaje.
-    #[error("Este visitante ya tiene un movimiento activo: {nombre}")]
-    VisitanteYaEnSitio { nombre: String },
-    /// Eligió "Vehículo" pero no escribió la placa.
-    #[error("Falta la placa del vehículo")]
-    PlacaRequerida,
-    /// La placa tiene más de 20 caracteres o caracteres de control.
-    #[error("La placa no es válida")]
-    PlacaInvalida,
-    /// El gafete ya está asignado a otro movimiento de visita abierto --
-    /// mismo criterio que `RegistroIngresoServiceError::GafeteOcupado`.
-    #[error("El gafete ya está asignado a otra visita")]
-    GafeteOcupado,
-    /// El número no existe en el catálogo (`gafetes`, tipo `VISITA`) --
-    /// mismo criterio que `RegistroIngresoServiceError::GafeteNoRegistrado`.
-    #[error("El gafete no está registrado en el catálogo")]
-    GafeteNoRegistrado,
-    /// El gafete existe pero no está `Disponible` (perdido o de baja).
-    #[error("El gafete no está disponible: {0:?}")]
-    GafeteNoDisponible(EstadoGafete),
-    #[error("El movimiento no está activo")]
-    MovimientoNoActivo,
-    #[error("La salida no puede ser anterior a la entrada")]
-    SalidaAnteriorAEntrada,
-    /// Mismo criterio que `RegistroIngresoServiceError::RelojRetrocedido`:
-    /// comprobación de sanidad de todo el sistema (¿el reloj de la máquina
-    /// retrocedió respecto al último movimiento conocido?), no una regla de
-    /// negocio de una entrada/salida puntual -- la genera `AppCore`, no
-    /// `CitaService`.
-    #[error("El reloj del equipo está atrasado respecto al último movimiento registrado")]
-    RelojRetrocedido,
-    /// Mismo criterio que `RegistroIngresoServiceError::OperadorNoAutorizado`.
-    #[error("La sesión que registra el movimiento no existe o está inactiva")]
-    OperadorNoAutorizado,
-    #[error(transparent)]
-    Database(#[from] DatabaseError),
-}
-
-impl CitaServiceError {
-    /// No hay cita que valga hoy, pero tampoco algo que lo impida: el
-    /// guarda puede registrarla como visita autorizada por correo (con el
-    /// correo que la respalde). No se ofrece si el anfitrión la canceló, si
-    /// la persona tiene el acceso negado o si ya está adentro.
-    pub fn admite_registro_por_correo(&self) -> bool {
-        matches!(
-            self,
-            Self::SinCitaRegistrada
-                | Self::SinCitaVigente {
-                    motivo: MotivoDenegacionVisita::TodaviaNoEmpieza { .. }
-                        | MotivoDenegacionVisita::Vencida { .. },
-                    ..
-                }
-        )
-    }
-
-    /// No es una falla: la visita existe pero es para otro día. La pantalla
-    /// lo muestra como aviso, no como error (pedido del dueño 2026-10-05).
-    pub fn es_informativo(&self) -> bool {
-        matches!(
-            self,
-            Self::SinCitaVigente {
-                motivo: MotivoDenegacionVisita::TodaviaNoEmpieza { .. },
-                ..
-            }
-        )
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum RutaServiceError {
-    #[error("La placa del vehículo es obligatoria")]
-    PlacaVacia,
-    #[error("El nombre del encargado es obligatorio")]
-    EncargadoVacio,
-    #[error("El número de documento es obligatorio")]
-    NumeroDocumentoVacio,
-    /// Mismo criterio que `RegistroIngresoServiceError::IngresoActivo`, pero
-    /// por placa (texto), no por catálogo -- un vehículo sin match en
-    /// `vehiculos_ruta` igual puede quedar "ya en ruta".
-    #[error("Este vehículo ya tiene una salida de ruta activa")]
-    VehiculoYaEnRuta,
-    #[error("Ya existe una salida registrada con ese número de documento")]
-    DocumentoYaRegistrado,
-    /// La fecha del documento no coincide con hoy y no se marcó tener el
-    /// correo de autorización -- la UI ya debería haber bloqueado el botón
-    /// de confirmar antes de llegar acá (ver
-    /// `docs/planes-implementados/plan-control-rutas.md`, "Bloqueo
-    /// transitorio por documento vencido"); esto es el resguardo del lado
-    /// del servicio, mismo espíritu que `RegistroIngresoService` no confía
-    /// en una verificación previa de la pantalla.
-    #[error("El documento no es de hoy y no se indicó tener el correo de autorización")]
-    DocumentoRequiereAutorizacion,
-    /// Bloqueante a propósito (pedido explícito del usuario, 2026-09-15):
-    /// a diferencia de vehículo/encargado, el número de ruta debe existir
-    /// en el catálogo (`rutas`) -- mismo criterio que
-    /// `RegistroIngresoServiceError::ContratistaNoEncontrado`.
-    #[error("El número de ruta no existe en el catálogo")]
-    RutaNoEncontrada,
-    #[error("El número de ruta está dado de baja")]
-    RutaInactiva,
-    #[error("La salida de ruta no está activa")]
-    SalidaNoActiva,
-    #[error("El retorno no puede ser anterior a la salida")]
-    RetornoAnteriorASalida,
-    /// Comprobación de sanidad de todo el sistema (¿el reloj de la máquina
-    /// retrocedió respecto al último movimiento conocido, de cualquier
-    /// dominio?), no una regla de negocio de una salida puntual -- mismo
-    /// criterio que `RegistroIngresoServiceError::RelojRetrocedido`/
-    /// `CitaServiceError::RelojRetrocedido`. La genera
-    /// `application::rutas`, no `RutaService`.
-    #[error("El reloj del equipo está atrasado respecto al último movimiento registrado")]
-    RelojRetrocedido,
-    /// Mismo criterio que `CitaServiceError::OperadorNoAutorizado`/
-    /// `RegistroIngresoServiceError::OperadorNoAutorizado`.
-    #[error("La sesión que registra el movimiento no existe o está inactiva")]
-    OperadorNoAutorizado,
-    #[error(transparent)]
-    Database(#[from] DatabaseError),
-}
-
-/// Catálogo de vehículos de ruta -- mismo molde mínimo que
-/// `EmpresaServiceError`, sin reglas de negocio propias más allá de "el
-/// actor sigue activo" y lo que ya exige el esquema (placa/número de
-/// unidad únicos).
-#[derive(Debug, thiserror::Error)]
-pub enum VehiculoRutaServiceError {
-    #[error("Su sesión no está autorizada para esta operación")]
-    OperacionNoAutorizada,
-    #[error(transparent)]
-    Database(#[from] DatabaseError),
-}
-
-/// Catálogo de encargados de ruta (personal KOF) -- mismo criterio que
-/// `VehiculoRutaServiceError`.
+/// Catálogo de Personal KOF (el nombre "encargado de ruta" es heredado):
+/// sin reglas propias más allá del permiso y lo que exige el esquema.
 #[derive(Debug, thiserror::Error)]
 pub enum EncargadoRutaServiceError {
     #[error("Su sesión no está autorizada para esta operación")]
@@ -366,33 +204,7 @@ pub enum EncargadoRutaServiceError {
     Database(#[from] DatabaseError),
 }
 
-/// Catálogo de números de ruta -- mismo molde que `GafeteServiceError`
-/// (alta individual/por rango, dar de baja con resguardo si está en uso),
-/// pero sin los estados de "portador" que sí tiene un gafete (una ruta no
-/// se pierde, sólo se habilita/deshabilita).
-#[derive(Debug, thiserror::Error)]
-pub enum RutaCatalogoServiceError {
-    #[error("El número de ruta debe ser mayor a cero")]
-    NumeroInvalido,
-    #[error("Ya existe una ruta con ese número")]
-    NumeroDuplicado,
-    #[error("El rango de números no es válido")]
-    RangoInvalido,
-    #[error("La ruta ya no existe")]
-    RutaNoEncontrada,
-    /// Dar de baja una ruta con una salida activa dejaría el catálogo
-    /// contradiciendo un movimiento en curso -- mismo criterio que
-    /// `GafeteServiceError::GafeteAsignado`.
-    #[error("La ruta tiene una salida activa en este momento")]
-    RutaConSalidaActiva,
-    #[error("La sesión actual no está autorizada para realizar esta operación")]
-    OperacionNoAutorizada,
-    #[error(transparent)]
-    Database(#[from] DatabaseError),
-}
-
-/// Entrega/devolución de gafetes provisionales KOF -- mucho más simple que
-/// `RutaServiceError`: sin PRAIND, sin bloqueo por documento, sin reloj
+/// Entrega/devolución de gafetes provisionales KOF -- sin PRAIND ni reloj
 /// cruzado entre dominios (pedido explícito del usuario: "no hay más
 /// verificación que la humana"). Ver
 /// `docs/features-futuras/plan-gafetes-provisionales-kof.md`.
@@ -440,8 +252,8 @@ pub enum EmpresaProveedorServiceError {
 }
 
 /// Ingreso/salida de proveedores
-/// (`docs/features-futuras/plan-control-proveedores.md`) -- mismo espíritu
-/// que `CitaServiceError`: sin PRAIND/bloqueos de contratista, el gafete es
+/// (`docs/features-futuras/plan-control-proveedores.md`): sin
+/// PRAIND/bloqueos de contratista, el gafete es
 /// siempre obligatorio (a diferencia de `RegistroIngresoServiceError`, que
 /// lo hace condicional a `requiere_gafete`).
 #[derive(Debug, thiserror::Error)]
@@ -539,8 +351,6 @@ pub enum GafeteServiceError {
     RangoInvalido,
     #[error("Contratista no encontrado")]
     ContratistaNoEncontrado,
-    #[error("Visitante no encontrado")]
-    VisitaNoEncontrada,
     #[error("Personal KOF no encontrado")]
     EncargadoRutaNoEncontrado,
     /// La transición pedida no aplica al estado actual (ej. reportar perdido

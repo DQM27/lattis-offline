@@ -44,8 +44,8 @@ pub fn crear_contratista(
 /// Cubre tanto el formulario completo (crear/editar) como el toggle rápido de
 /// "es de ruta" desde la grilla. El core exige el registro completo
 /// (`DatosActualizacionContratista` reemplaza, no aplica un parche), salvo el
-/// acceso: desde el escritorio nadie lo cambia, el núcleo conserva el que
-/// tenía (sólo el panel web lo da o lo quita).
+/// acceso: si `datos.tiene_acceso` no viene, se conserva el que tenía; si
+/// viene y cambia, el núcleo exige `ActivarDesactivarContratista`.
 #[tauri::command(async)]
 pub fn actualizar_contratista(
     id: i64,
@@ -53,10 +53,14 @@ pub fn actualizar_contratista(
     state: tauri::State<GuiState>,
 ) -> Result<(), String> {
     let sesion = state.sesion_activa()?;
-    state
-        .core()
-        .actualizar_datos_contratista(&sesion, id, datos.into())
-        .map_err(control_acceso::mensajes::mensaje_contratista)
+    let manda_acceso = datos.tiene_acceso.is_some();
+    let core = state.core();
+    if manda_acceso {
+        core.actualizar_contratista(&sesion, id, datos.into())
+    } else {
+        core.actualizar_datos_contratista(&sesion, id, datos.into())
+    }
+    .map_err(control_acceso::mensajes::mensaje_contratista)
 }
 
 /// Lo que el formulario de contratista necesita saber mientras se llena,

@@ -1,7 +1,5 @@
 //! Reglas de criterio del contratista: qué datos son válidos para crearlo o
-//! editarlo. Fuente única para el núcleo (`ContratistaService`), el panel
-//! web y la Edge Function `admin-crear-contratista` (estos dos vía
-//! WebAssembly, `reglas/wasm`).
+//! editarlo. Fuente única para el núcleo (`ContratistaService`).
 //!
 //! Las reglas que necesitan datos (la empresa existe, la cédula no está
 //! repetida) no van acá: las aplica quien tiene los datos, después de

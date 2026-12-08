@@ -1,5 +1,5 @@
 import { invoke } from "./invocar";
-import { solicitarSincronizacionNube } from "../eventosNube";
+import { avisarCambioLocal } from "../eventosLocales";
 
 // Espejo de comandos/contratistas.rs y dto.rs (los tipos de filtro/edición
 // son los DTO de frontera, no el FiltroContratistas/DatosActualizacionContratista
@@ -12,7 +12,7 @@ export const TIPOS_INGRESO: TipoIngreso[] = ["Praind", "InHouse", "PorCorreo", "
 /** Texto de un tipo de ingreso en las grillas: en mayúsculas y con las
  * palabras separadas ("IN HOUSE", no el nombre interno "InHouse") --
  * pedido del usuario 2026-09-23. Mismo texto que el Excel/PDF del núcleo
- * (`historial::exportacion::tipo_texto`). `null` (fila remota vieja) → "—". */
+ * (`historial::exportacion::tipo_texto`). `null` → "—". */
 export function textoTipoIngreso(tipo: TipoIngreso | null): string {
   switch (tipo) {
     case "Praind":
@@ -39,13 +39,13 @@ export interface ContratistaResumen {
   es_personal_ruta: boolean;
   tiene_acceso: boolean;
   tiene_ingreso_activo: boolean;
-  /** Tiene la foto de su PRAIND cargada en la nube. */
+  /** Tiene la foto de su PRAIND cargada. */
   tiene_foto_praind: boolean;
   /** "ACCESO DENEGADO" / "PRAIND VENCIDO", resuelto por el núcleo. */
   aviso_acceso: string | null;
   empresa_activa: boolean;
   /** Resultado completo de las reglas de acceso para hoy (núcleo,
-   * `verificar_acceso`): los mismos nombres que usa el panel web. */
+   * `verificar_acceso`). */
   estado_acceso: EstadoAccesoLista | null;
   /** Días para que venza la PRAIND (negativo: vencida); `null` si no la
    * requiere o no tiene fecha. */
@@ -81,8 +81,9 @@ export interface DatosContratista {
   tipo_ingreso: TipoIngreso;
   fecha_vencimiento_praind: string | null;
   es_personal_ruta: boolean;
-  // Sin `tiene_acceso`: desde el escritorio nadie da ni quita el acceso (sólo
-  // el panel web); el núcleo conserva el que tenía.
+  /** Sólo cuando la pantalla da o quita el acceso a propósito
+   * (Administrador o Root); sin él, el núcleo conserva el que tenía. */
+  tiene_acceso?: boolean;
 }
 
 /** Reglas del formulario, calculadas por el núcleo
@@ -118,11 +119,11 @@ export function buscarContratistas(filtro: FiltroContratistas = {}): Promise<Pag
 
 export async function crearContratista(datos: DatosContratista): Promise<number> {
   const id = await invoke<number>("crear_contratista", { datos });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
 export async function actualizarContratista(id: number, datos: DatosContratista): Promise<void> {
   await invoke("actualizar_contratista", { id, datos });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }

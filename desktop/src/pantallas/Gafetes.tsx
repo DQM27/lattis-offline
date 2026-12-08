@@ -131,10 +131,9 @@ export default function Gafetes() {
     [texto, tipo],
   );
 
-  // `true`: el catálogo ahora también recibe cambios de OTRO dispositivo
-  // del sitio (`recibir_catalogo_del_sitio`, ver `docs/planes-implementados/plan-persistencia-nube.md`)
-  // -- sin esto, marcar un gafete perdido/resuelto desde otra PC no se
-  // reflejaba acá hasta recargar a mano.
+  // `true`: un cambio del catálogo hecho desde otra pantalla (marcar un
+  // gafete perdido desde Activos, por ejemplo) se refleja acá sin recargar a
+  // mano.
   useCargaAlCambiar(recargar, true);
 
   const selectorVista = (

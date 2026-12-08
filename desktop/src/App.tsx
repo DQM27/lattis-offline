@@ -27,7 +27,6 @@ import {
   lazy,
   startTransition,
   useEffect,
-  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -35,21 +34,20 @@ import {
 import type { ReactNode } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { getVersion } from "@tauri-apps/api/app";
-import { listen } from "@tauri-apps/api/event";
 import AvisosPanel from "./avisos/AvisosPanel";
 import { avisos } from "./avisos/avisos";
 import {
   Building2,
   ClipboardList,
-  DoorOpen,
   HardHat,
   History,
   IdCard,
   CircleQuestionMark,
   Loader2,
-  Route,
   Truck,
   UserCheck,
+  UserCog,
+  ToggleRight,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import marca from "./assets/marca.png";
@@ -60,28 +58,21 @@ import type { FiltroPermanencia, OtroIngreso } from "./pantallas/Activos.logica"
 import { useAvisosPermanencia } from "./componentes/useAvisosPermanencia";
 import { useTema } from "./componentes/useTema";
 import { guardarPreferencia, leerPreferencia } from "./preferencias";
-import BarraNube from "./componentes/BarraNube";
-import type { EstadoConexionNube } from "./componentes/BarraNube.logica";
 import ErrorBoundary from "./componentes/ErrorBoundary";
 import Login from "./pantallas/Login";
 import PrimerArranque from "./pantallas/PrimerArranque";
 import {
   buscarActualizacion,
   cerrarSesion,
-  descartarTokenNube,
-  equipoRetirado,
   instalarActualizacion,
+  ErrorRespaldoPrevio,
   mostrarVentanaPrincipal,
   requiereConfiguracionInicial,
-  sincronizarConNube,
 } from "./api";
-import type { ResumenSincronizacion, Update, UsuarioSesion } from "./api";
-import { MENSAJE_EXPULSION, MENSAJE_SESION_EN_OTRA_UNIDAD } from "./expulsionNube";
-import { EVENTO_CAMBIO_EN_VIVO, emitirActualizacion } from "./eventosNube";
-import { registrarPantalla } from "./telemetria";
-import { mensajeConflictoGafete } from "./conflictoGafete";
-import { textoHora } from "./tiempo";
+import type { Update, UsuarioSesion } from "./api";
 import { SesionProvider } from "./contexto/SesionContexto";
+import { puede } from "./permisos";
+import type { Permiso } from "./permisos";
 import {
   BarraEstadoProvider,
   SeccionActivaProvider,
@@ -106,24 +97,20 @@ const inicioSplash = performance.now();
 
 // Las pantallas y sus tablas se cargan al entrar a cada sección.
 const Activos = lazy(() => import("./pantallas/Activos"));
-const Visitas = lazy(() => import("./pantallas/Visitas"));
 const Contratistas = lazy(() => import("./pantallas/Contratistas"));
 const Empresas = lazy(() => import("./pantallas/Empresas"));
 const Historial = lazy(() => import("./pantallas/Historial"));
 const Auditoria = lazy(() => import("./pantallas/Auditoria"));
 const Gafetes = lazy(() => import("./pantallas/Gafetes"));
-const Rutas = lazy(() => import("./pantallas/Rutas"));
-const CatalogoRutas = lazy(() => import("./pantallas/CatalogoRutas"));
+const PersonalKof = lazy(() => import("./pantallas/PersonalKof"));
+const Funciones = lazy(() => import("./pantallas/Funciones"));
 const Ayuda = lazy(() => import("./pantallas/Ayuda"));
+const Usuarios = lazy(() => import("./pantallas/Usuarios"));
 const NuevoIngresoModal = lazy(() => import("./pantallas/NuevoIngresoModal"));
 const SalidaModal = lazy(() => import("./pantallas/SalidaModal"));
 const IngresoProveedorModal = lazy(() => import("./pantallas/IngresoProveedorModal"));
 const EntregarGafeteProvisionalModal = lazy(() => import("./pantallas/EntregarGafeteProvisionalModal"));
-const NuevaVisitaModal = lazy(() => import("./pantallas/NuevaVisitaModal"));
-const ReconectarEquipoModal = lazy(() => import("./pantallas/ReconectarEquipoModal"));
-
-/** `id` del aviso fijo de equipo retirado: se cierra al reconectar. */
-const AVISO_EQUIPO_RETIRADO = "equipo-retirado";
+const IngresoCorreoModal = lazy(() => import("./pantallas/IngresoCorreoModal"));
 
 type Pantalla =
   | { tipo: "cargando" }
@@ -198,12 +185,6 @@ export default function App() {
   // verdad), el primer montaje "de prueba" lo dejaría marcado y el segundo
   // montaje real nunca llegaría a invocar nada.
   const yaMostroVentanaPrincipal = useRef(false);
-
-  // Telemetría de diagnóstico: la sesión abierta registra sus propias
-  // secciones (ver `Shell`).
-  useEffect(() => {
-    if (pantalla.tipo !== "shell") registrarPantalla(pantalla.tipo);
-  }, [pantalla.tipo]);
 
   useEffect(() => {
     requiereConfiguracionInicial()
@@ -305,51 +286,39 @@ export default function App() {
 
 export type Seccion =
   | "activos"
-  | "visitas"
-  | "rutas"
   | "historial"
   | "contratistas"
   | "auditoria"
   | "empresas"
   | "gafetes"
-  | "catalogoRutas"
+  | "personalKof"
+  | "usuarios"
+  | "funciones"
   | "ayuda";
 
-/** Aplanado de autorización (ver docs/decisiones-tecnicas.md 2026-09-11):
- * ninguna sección se oculta por rol -- quien tiene una sesión válida puede
- * ver todo. Auditoría restringía a Root/Administrador (espejo de
- * `RolUsuario::puede(VerAuditoria)`, ya aplanado en
- * `src/domain/autorizacion.rs` para devolver `true` siempre), pero ese
- * gate era un `match` propio de esta pantalla que no pasaba por `puede()`
- * -- por eso no se detectó junto con el resto en esa misma pasada (mismo
- * tipo de gate duplicado que ya se encontró y cerró en la TUI).
+/** Las secciones del menú. Las que tienen `permiso` sólo aparecen para los
+ * roles que lo tienen (ver `permisos.ts`, espejo de `domain::autorizacion`);
+ * aunque alguien llegara a una, el núcleo rechaza lo que su rol no puede.
  *
- * No hay una sección "Usuarios": administrar usuarios globales (alta,
- * edición, reset de contraseña de otro usuario) quedó exclusivo del panel
- * administrativo web (ver docs/planes-implementados/plan-autenticacion-supabase-auth.md) — el
- * escritorio ya no origina cambios contra esa tabla. La contraseña propia
- * se cambia desde el menú de usuario (`CambiarPasswordModal`), en Supabase
- * Auth: el escritorio es el único lugar donde se cambia. */
+ * La contraseña propia se cambia desde el menú de usuario
+ * (`CambiarPasswordModal`). */
 const TODAS_LAS_SECCIONES: {
   id: Seccion;
   etiqueta: string;
   Icono: LucideIcon;
+  permiso?: Permiso;
 }[] = [
   { id: "activos", etiqueta: "Activos", Icono: UserCheck },
-  // Antes UsersRound -- se veía casi igual que el ícono de Contratistas
-  // (Users, ambos "grupo de personas") a este tamaño; DoorOpen distingue
-  // de un vistazo (hallazgo real del usuario, 2026-09-21).
-  { id: "visitas", etiqueta: "Visitas", Icono: DoorOpen },
-  { id: "rutas", etiqueta: "Rutas", Icono: Route },
   { id: "historial", etiqueta: "Historial", Icono: History },
-  // Antes Users -- casco de construcción es mas tematico para
-  // "contratistas" y de paso deja de parecerse al icono de Visitas
-  // (pedido explicito del usuario 2026-09-21).
+  // Casco de construcción: más temático para "contratistas" (pedido
+  // explícito del usuario 2026-09-21).
   { id: "contratistas", etiqueta: "Contratistas", Icono: HardHat },
-  { id: "auditoria", etiqueta: "Auditoría", Icono: ClipboardList },
+  { id: "auditoria", etiqueta: "Auditoría", Icono: ClipboardList, permiso: "verAuditoria" },
   { id: "empresas", etiqueta: "Empresas", Icono: Building2 },
   { id: "gafetes", etiqueta: "Gafetes", Icono: IdCard },
-  { id: "catalogoRutas", etiqueta: "Catálogo KOF", Icono: Truck },
+  { id: "personalKof", etiqueta: "Personal KOF", Icono: Truck, permiso: "personalKof" },
+  { id: "usuarios", etiqueta: "Usuarios", Icono: UserCog, permiso: "usuarios" },
+  { id: "funciones", etiqueta: "Sistema", Icono: ToggleRight, permiso: "funciones" },
   // El manual de uso, también con F1 desde cualquier pantalla.
   { id: "ayuda", etiqueta: "Ayuda", Icono: CircleQuestionMark },
   // "Por correo", "Proveedores" y "KOF" ya no son secciones: se registran desde
@@ -358,25 +327,7 @@ const TODAS_LAS_SECCIONES: {
   // guardado que todavía las nombre las ignora (ver `seccionesOrdenadas`).
 ];
 
-/** Secciones sin terminar, ocultas de la interfaz (pedido del usuario
- * 2026-09-23: que no se vean a medias en una demostración). El código de
- * cada pantalla sigue intacto -- para volver a mostrar una, basta con
- * sacarla de acá. "Catálogo KOF" también: los encargados que usa "Gafetes
- * KOF" se administran por SQL directo en Supabase (decisión del usuario) y
- * llegan igual por `recibir_catalogo_rutas_del_sitio`. */
-const SECCIONES_EN_DESARROLLO: ReadonlySet<Seccion> = new Set<Seccion>([
-  // "visitas" estuvo visible desde el 2026-10-05 (es donde la portería da
-  // entrada a las visitas que agendan los anfitriones en la web); se vuelve a
-  // ocultar por ahora, pedido del usuario. La visita por correo sigue
-  // registrándose desde el menú "Ingreso" de Activos.
-  "visitas",
-  "rutas",
-  "catalogoRutas",
-]);
-
-const SECCIONES = TODAS_LAS_SECCIONES.filter(
-  (seccion) => !SECCIONES_EN_DESARROLLO.has(seccion.id),
-);
+const SECCIONES = TODAS_LAS_SECCIONES;
 
 /**
  * Interfaz central: sidebar izquierdo con las secciones + área de contenido
@@ -394,8 +345,8 @@ function Shell({
   // Mismo objeto mientras no cambie el usuario: así el contexto no vuelve a
   // pintar todas las pantallas en cada render de la Shell.
   const usuarioEnSesion = useMemo(
-    () => ({ id: sesion.id, nombre: sesion.nombre }),
-    [sesion.id, sesion.nombre],
+    () => ({ id: sesion.id, nombre: sesion.nombre, rol: sesion.rol }),
+    [sesion.id, sesion.nombre, sesion.rol],
   );
   const [seccion, setSeccion] = useState<Seccion>("activos");
   // Cada sección visitada se queda MONTADA (oculta con CSS) en vez de
@@ -416,9 +367,6 @@ function Shell({
   if (!visitadas.includes(seccion)) {
     setVisitadas([...visitadas, seccion]);
   }
-  useEffect(() => {
-    registrarPantalla(seccion);
-  }, [seccion]);
   // Cambio de sección inmediato, sin fundido ni transición: es la acción más
   // repetida de la app y las secciones ya visitadas están montadas, así que
   // es sólo un cambio de `display`. Antes pasaba por `<ViewTransition>` y
@@ -451,16 +399,19 @@ function Shell({
   const [seccionesOcultas, setSeccionesOcultas] = useState(() => leerSidebarOcultas(sesion.id));
 
   const seccionesOrdenadas = useMemo(() => {
-    const porId = new Map(SECCIONES.map((seccion) => [seccion.id, seccion]));
+    const permitidas = SECCIONES.filter(
+      (seccion) => seccion.permiso === undefined || puede(sesion.rol, seccion.permiso),
+    );
+    const porId = new Map(permitidas.map((seccion) => [seccion.id, seccion]));
     const ordenadas = ordenSidebar
       .map((id) => porId.get(id))
       .filter((seccion): seccion is (typeof SECCIONES)[number] => seccion !== undefined);
     // Cubre secciones nuevas agregadas al código después de que esta
     // instalación ya guardó un orden -- aparecen al final en vez de
     // desaparecer del sidebar.
-    const faltantes = SECCIONES.filter((seccion) => !ordenSidebar.includes(seccion.id));
+    const faltantes = permitidas.filter((seccion) => !ordenSidebar.includes(seccion.id));
     return [...ordenadas, ...faltantes];
-  }, [ordenSidebar]);
+  }, [ordenSidebar, sesion.rol]);
 
   const seccionesVisibles = useMemo(
     () => seccionesOrdenadas.filter((seccion) => !seccionesOcultas.includes(seccion.id)),
@@ -506,16 +457,14 @@ function Shell({
   // abren desde el menú "Ingreso" de Activos o con su atajo, desde cualquier
   // pantalla, igual que el de contratista.
   const [otroIngreso, setOtroIngreso] = useState<OtroIngreso | null>(null);
-  // Sube en cada registro/salida/sincronización — Activos y Visitas lo usan
-  // para refrescar su grilla/calendario aunque el cambio haya salido de
-  // otra pantalla o de otro dispositivo (Realtime/pulso periódico).
+  // Sube en cada registro o salida: Activos lo usa para refrescar su grilla
+  // aunque el cambio haya salido de otra pantalla.
   const [refrescarActivos, setRefrescarActivos] = useState(0);
-  const [sincronizandoManual, setSincronizandoManual] = useState(false);
   // Gente con demasiado tiempo adentro: lo calcula el núcleo (`domain::permanencia`),
   // acá sólo se guarda lo que contesta y qué aviso está pulsado.
   // Si alguien cruzó un umbral con el reloj, Activos recarga para que el
   // color de su fila coincida con el aviso (ver `useAvisosPermanencia`).
-  const avisosPermanencia = useAvisosPermanencia(`${refrescarActivos}-${sincronizandoManual}`, () =>
+  const avisosPermanencia = useAvisosPermanencia(String(refrescarActivos), () =>
     startTransition(() => setRefrescarActivos((n) => n + 1)),
   );
   const [filtroPermanencia, setFiltroPermanencia] = useState<FiltroPermanencia | null>(null);
@@ -534,31 +483,6 @@ function Shell({
   // Menú para mostrar/ocultar secciones: lo abre el clic derecho en el menú
   // lateral o «Personalizar menú» en el menú de la cuenta.
   const [menuSecciones, setMenuSecciones] = useState<{ x: number; y: number } | null>(null);
-  // `null` hasta que `iniciarRealtimeNube` intenta conectar la primera vez.
-  const [estadoConexionNube, setEstadoConexionNube] = useState<EstadoConexionNube>(null);
-  const [modalReconexion, setModalReconexion] = useState(false);
-
-  // Equipo retirado en el panel: el aviso queda fijo, con el botón para
-  // reconectarlo con un código del panel. Sólo se ofrece si el núcleo dice
-  // que está retirado (al abrir, o cuando llega la expulsión en vivo).
-  function ofrecerReconexion() {
-    avisos.error(MENSAJE_EXPULSION, {
-      id: AVISO_EQUIPO_RETIRADO,
-      persistente: true,
-      accion: { etiqueta: "Reconectar este equipo", alAccionar: () => setModalReconexion(true) },
-    });
-  }
-  const alAbrirSiEstaRetirado = useEffectEvent(() => {
-    equipoRetirado()
-      .then((retirado) => {
-        if (retirado) ofrecerReconexion();
-      })
-      .catch((error) => console.error("equipo_retirado:", error));
-  });
-  useEffect(() => {
-    alAbrirSiEstaRetirado();
-  }, []);
-
   // Ctrl+N/S globales, desde cualquier pantalla: ambos modales son
   // autosuficientes (buscan y registran sin depender de qué sección esté
   // abierta), así que no tiene sentido atarlos a un botón dentro de Activos
@@ -601,164 +525,6 @@ function Shell({
     { preventDefault: true, enableOnFormTags: true },
   );
 
-  // Cualquier sincronización (Realtime, el pulso periódico, o "Sincronizar"
-  // a mano) puede traer la baja/desactivación de quien tiene la sesión
-  // abierta ACÁ MISMO -- el lado Rust ya cerró esa sesión
-  // (`ejecutar_sincronizacion`, ver `ResumenSincronizacion::sesion_expulsada`),
-  // esto sólo hace que la pantalla reaccione en vez de seguir mostrando el
-  // Shell con una sesión que el backend ya no reconoce. `true` (en vez de
-  // sumar a `refrescarActivos`) corta ahí: no tiene sentido refrescar
-  // pantallas de una sesión que ya no existe.
-  function manejarResumenSincronizacion(resumen: ResumenSincronizacion): boolean {
-    if (resumen.sesion_expulsada) {
-      avisos.error(
-        resumen.sesion_en_otra_unidad
-          ? MENSAJE_SESION_EN_OTRA_UNIDAD
-          : "Su usuario fue desactivado — se cerró la sesión.",
-      );
-      onCerrarSesion();
-      return true;
-    }
-    // `docs/pendientes.md`, "alertar luego al sincronizar": un ingreso que
-    // se registró en este dispositivo mientras estaba offline y que la
-    // nube dice que TAMBIÉN sigue activo en otro sitio ahora mismo. El
-    // otro sitio ve esta misma alerta desde su propio lado -- cada
-    // dispositivo revisa sus propios ingresos activos contra el mismo
-    // estado remoto (ver `nube::contratistas_con_conflicto_activo`), sin
-    // necesitar un canal de aviso aparte entre sitios. Sigue avisando en
-    // cada sync mientras el conflicto no se resuelva (cerrando uno de los
-    // dos ingresos) -- no es un error transitorio que convenga silenciar.
-    for (const conflicto of resumen.conflictos_ingreso) {
-      avisos.advertencia(
-        `${conflicto.contratista_nombre} tiene un ingreso activo aquí Y en ${conflicto.sitio_conflicto} — hay que resolverlo.`,
-      );
-    }
-    // Mismo criterio que `conflictos_ingreso`, pero para visitas (ver
-    // `nube::visitantes_con_conflicto_activo`).
-    for (const conflicto of resumen.conflictos_movimiento_visita) {
-      avisos.advertencia(
-        `${conflicto.visitante_nombre} tiene una visita activa aquí Y en ${conflicto.sitio_conflicto} — hay que resolverlo.`,
-      );
-    }
-    // Mismo criterio que `conflictos_ingreso`, pero para proveedores (ver
-    // `nube::proveedores_con_conflicto_activo`).
-    for (const conflicto of resumen.conflictos_ingreso_proveedor) {
-      avisos.advertencia(
-        `${conflicto.nombre} tiene un ingreso de proveedor activo aquí Y en ${conflicto.sitio_conflicto} — hay que resolverlo.`,
-      );
-    }
-    for (const conflicto of resumen.conflictos_ingreso_correo) {
-      avisos.advertencia(
-        `${conflicto.nombre} tiene un ingreso por correo activo aquí Y en ${conflicto.sitio_conflicto} — hay que resolverlo.`,
-      );
-    }
-    // A diferencia de los tres de arriba (simétricos: ambos lados "tienen
-    // razón" hasta que alguien decide), acá Postgres ya decidió -- el
-    // ingreso local de ESTE dispositivo es el que no quedó válido en la
-    // nube, así que el aviso lo dice con esa certeza. Sólo informativo por
-    // ahora (fase 3, PR #62): sin botón de acción directa -- se deja para
-    // una vuelta aparte si hace falta, una vez visto el comportamiento
-    // real.
-    for (const conflicto of resumen.conflictos_gafete) {
-      avisos.advertencia(mensajeConflictoGafete(conflicto, textoHora(conflicto.fecha_hora)));
-    }
-    return false;
-  }
-
-  // Los avisos privados refrescan de inmediato; el pulso periódico recupera
-  // cambios aunque se pierda el socket o el equipo haya estado sin conexión.
-  // `setRefrescarActivos` dentro de `startTransition` (React 19.3): esto
-  // puede llegar en cualquier momento (Realtime, pulso) mientras el usuario
-  // está haciendo otra cosa -- sin la transición, el refetch/rerender que
-  // dispara en cada sección montada compite por prioridad con lo que el
-  // usuario esté tipeando/clickeando en ese instante.
-  //
-  // `useEffectEvent` (React 19.2+): el efecto tiene que depender SÓLO de la
-  // sesión -- reiniciar el canal en vivo en cada render (lo que pasaría con
-  // `manejarResumenSincronizacion`, una función nueva cada vez, en las
-  // dependencias) lo reconectaría sin parar. El evento siempre ve la
-  // versión más reciente del manejador sin ser una dependencia.
-  const alSincronizarNube = useEffectEvent((resumen: ResumenSincronizacion, emitir: boolean, recargar = true) => {
-    if (manejarResumenSincronizacion(resumen)) return;
-    // Una corrida que sólo subió lo de esta PC no recarga (ver
-    // `sincronizacionCambiaDatos`).
-    if (recargar) startTransition(() => setRefrescarActivos((n) => n + 1));
-    if (emitir) emitirActualizacion(resumen);
-    // Sincronizó: la nube aceptó al equipo y el núcleo ya borró la marca de
-    // retirado. Si el aviso quedó a la vista, se va solo.
-    equipoRetirado()
-      .then((retirado) => {
-        if (!retirado) avisos.cerrar(AVISO_EQUIPO_RETIRADO);
-      })
-      .catch((error) => console.error("equipo_retirado:", error));
-  });
-  useEffect(() => {
-    // `nubeRealtime` (y con él `@supabase/supabase-js`) se carga recién acá,
-    // con la sesión abierta: importado de entrada viajaba en el paquete
-    // inicial y se analizaba antes de poder mostrar el login (auditoría
-    // 2026-11-14, R4). Si la sesión se cierra antes de que termine de
-    // cargar, no se conecta.
-    let cancelado = false;
-    let cancelarRealtime = () => {};
-    import("./nubeRealtime")
-      .then(({ iniciarRealtimeNube }) => {
-        if (cancelado) return;
-        cancelarRealtime = iniciarRealtimeNube({
-          onSincronizado: (resumen, recargar) => alSincronizarNube(resumen, false, recargar),
-          onEstado: setEstadoConexionNube,
-          // Aviso de expulsión: la nube confirma (o no) el retiro. Sólo si lo
-          // confirma se ofrece reconectar (ver `expulsionNube.ts`). El trabajo
-          // local sigue disponible; el aviso queda fijo hasta que alguien lo
-          // cierre o la nube vuelva a aceptar al equipo.
-          confirmarExpulsion: descartarTokenNube,
-          onExpulsado: ofrecerReconexion,
-          usuario: { cedula: sesion.cedula, nombre: sesion.nombre },
-        });
-      })
-      .catch((error) => console.error("No se pudo cargar el canal en vivo:", error));
-    const cancelarSincronizacionAutomatica = listen<ResumenSincronizacion>(
-      "nube://sincronizado",
-      ({ payload }) => alSincronizarNube(payload, true),
-    );
-    // Un aviso en vivo ya guardó su fila (ver `aplicarCambioNube`): Activos
-    // se recarga en ese momento, sin esperar ninguna sincronización.
-    const alCambiarEnVivo = () => startTransition(() => setRefrescarActivos((n) => n + 1));
-    window.addEventListener(EVENTO_CAMBIO_EN_VIVO, alCambiarEnVivo);
-
-    return () => {
-      cancelado = true;
-      cancelarRealtime();
-      cancelarSincronizacionAutomatica.then((cancelar) => cancelar());
-      window.removeEventListener(EVENTO_CAMBIO_EN_VIVO, alCambiarEnVivo);
-    };
-  }, [sesion.id, sesion.cedula, sesion.nombre]);
-
-  // Botón "Sincronizar" de la barra de estado (`BarraNube.tsx`) — visible
-  // para cualquier rol activo, ver su doc-comment. `sincronizar_con_nube`
-  // ya falla con un mensaje claro si este equipo todavía no está vinculado,
-  // así que no hace falta ocultar el botón para quien no puede vincularlo
-  // (eso es exclusivo de ROOT, en el menú de usuario).
-  async function sincronizarManualmente() {
-    setSincronizandoManual(true);
-    try {
-      const resumen = await sincronizarConNube();
-      if (manejarResumenSincronizacion(resumen)) return;
-      startTransition(() => setRefrescarActivos((n) => n + 1));
-      emitirActualizacion(resumen, "manual");
-      if (resumen.fallidos === 0) {
-        avisos.exito(`Sincronizado — ${resumen.enviados} enviados.`);
-      } else {
-        avisos.advertencia(
-          `${resumen.enviados} enviados, ${resumen.fallidos} fallidos — reintenta más tarde.`,
-        );
-      }
-    } catch (error) {
-      avisos.error(error);
-    } finally {
-      setSincronizandoManual(false);
-    }
-  }
-
   function ofrecerActualizacion(actualizacion: Update) {
     avisos.info("Se descarga, se instala y la app se reinicia sola.", {
       titulo: `Versión ${actualizacion.version} disponible`,
@@ -772,6 +538,7 @@ function Shell({
             exito: "Actualizado — reiniciando…",
             error: (causa) => {
               console.error("actualización:", causa);
+              if (causa instanceof ErrorRespaldoPrevio) return causa.message;
               return "No se pudo actualizar, intente de nuevo más tarde";
             },
           });
@@ -837,7 +604,6 @@ function Shell({
               onReordenar={reordenarSidebar}
               onCambiarVisibilidad={alternarVisibilidadSeccion}
               onRestablecer={restablecerSidebar}
-              recargarUnidad={sincronizandoManual}
               posicionMenuSecciones={menuSecciones}
               onPosicionMenuSecciones={setMenuSecciones}
               pie={
@@ -895,10 +661,6 @@ function Shell({
                             onAbrirOtroIngreso={setOtroIngreso}
                             onAbrirSalida={() => setModalSalida(true)}
                           />
-                        ) : id === "visitas" ? (
-                          <Visitas refrescarSenal={refrescarActivos} />
-                        ) : id === "rutas" ? (
-                          <Rutas refrescarSenal={refrescarActivos} />
                         ) : id === "historial" ? (
                           <Historial />
                         ) : id === "contratistas" ? (
@@ -911,8 +673,12 @@ function Shell({
                           <Gafetes />
                         ) : id === "ayuda" ? (
                           <Ayuda senalBuscar={senalBuscarAyuda} />
+                        ) : id === "usuarios" ? (
+                          <Usuarios />
+                        ) : id === "funciones" ? (
+                          <Funciones />
                         ) : (
-                          <CatalogoRutas />
+                          <PersonalKof />
                         )}
                       </SeccionActivaProvider>
                     </Suspense>
@@ -947,13 +713,6 @@ function Shell({
               )}
               <span>{mensajeEstado}</span>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-              <BarraNube
-                sincronizando={sincronizandoManual}
-                onSincronizar={sincronizarManualmente}
-                estadoConexion={estadoConexionNube}
-              />
-            </div>
           </div>
 
           <Suspense fallback={null}>
@@ -982,23 +741,9 @@ function Shell({
             )}
 
             {otroIngreso === "correo" && (
-              <NuevaVisitaModal
-                modoInicial="correo"
+              <IngresoCorreoModal
                 onRegistrado={() => setRefrescarActivos((n) => n + 1)}
                 onCerrar={() => setOtroIngreso(null)}
-              />
-            )}
-
-            {modalReconexion && (
-              <ReconectarEquipoModal
-                onReconectado={(unidad) => {
-                  setModalReconexion(false);
-                  avisos.cerrar(AVISO_EQUIPO_RETIRADO);
-                  avisos.exito(`Equipo reconectado en ${unidad}.`);
-                  // Lo que quedó pendiente mientras estuvo retirado sube ya.
-                  void sincronizarManualmente();
-                }}
-                onCerrar={() => setModalReconexion(false)}
               />
             )}
 

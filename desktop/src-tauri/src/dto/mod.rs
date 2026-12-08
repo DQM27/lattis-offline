@@ -11,5 +11,5 @@ pub mod contratistas;
 pub mod correo;
 pub mod empresas;
 pub mod gafetes;
+pub mod personal_kof;
 pub mod proveedores;
-pub mod rutas;

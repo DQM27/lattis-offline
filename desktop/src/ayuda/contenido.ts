@@ -1,4 +1,4 @@
-import { armarManual } from "../../../supabase/functions/_shared/manual/manual.ts";
+import { armarManual } from "./manual/manual.ts";
 
 // El manual entero (`docs/manual/`) va dentro del programa: la ayuda funciona
 // sin internet. Se incluyen también el móvil y el panel porque algunos

@@ -90,26 +90,24 @@ impl<'a> SqliteGafetesIncidentes<'a> {
         portador: Option<PortadorGafete>,
         detalle: Option<&str>,
     ) -> Result<(), DatabaseError> {
-        let (mut contratista, mut visita, mut encargado, mut proveedor) = (None, None, None, None);
+        let (mut contratista, mut encargado, mut proveedor) = (None, None, None);
         match portador {
             Some(PortadorGafete::Contratista(id)) => contratista = Some(id),
-            Some(PortadorGafete::Visita(id)) => visita = Some(id),
             Some(PortadorGafete::ProvisionalKof(id)) => encargado = Some(id),
             Some(PortadorGafete::Proveedor(id)) => proveedor = Some(id),
             None => {}
         }
         self.connection.execute(
             "INSERT INTO gafetes_incidentes (
-                gafete_id, tipo, fecha_hora, usuario_id, contratista_id, visita_portador_id,
+                gafete_id, tipo, fecha_hora, usuario_id, contratista_id,
                 encargado_portador_id, proveedor_portador_id, detalle
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 gafete_id,
                 tipo.as_str_sql(),
                 serializar_utc(fecha_hora),
                 usuario_id,
                 contratista,
-                visita,
                 encargado,
                 proveedor,
                 detalle
@@ -176,13 +174,12 @@ impl GafetesIncidentesWriter for SqliteGafetesIncidentes<'_> {
 
 const SELECT_INCIDENTES: &str = "
     SELECT gi.id, gi.tipo, gi.fecha_hora, u.nombre,
-           COALESCE(c.nombre, cv.nombre, er.nombre, rp.nombre),
+           COALESCE(c.nombre, er.nombre, rp.nombre),
            gi.detalle, gi.motivo_resolucion, g.numero
     FROM gafetes_incidentes gi
     JOIN gafetes g ON g.id = gi.gafete_id
     JOIN usuarios u ON u.id = gi.usuario_id
     LEFT JOIN contratistas c ON c.id = gi.contratista_id
-    LEFT JOIN cita_visitantes cv ON cv.id = gi.visita_portador_id
     LEFT JOIN encargados_ruta er ON er.id = gi.encargado_portador_id
     LEFT JOIN registro_ingresos_proveedor rp ON rp.id = gi.proveedor_portador_id";
 
@@ -366,41 +363,5 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![2, 1]
         );
-    }
-
-    #[test]
-    fn registra_perdido_de_gafete_de_visita_con_portador_visita() {
-        let connection = Connection::open_in_memory().unwrap();
-        initialize_database(&connection).unwrap();
-        connection
-            .execute_batch(
-                "INSERT INTO usuarios (cedula, nombre, password_hash, rol, activo)
-                 VALUES ('9', 'Root', 'hash', 'ROOT', 1);
-                 INSERT INTO citas (uuid, fecha_desde, fecha_hasta, anfitrion_nombre, anfitrion_correo, estado, creado_en)
-                 VALUES ('c1', '2026-08-01', '2026-08-08', 'Ana', 'ana@acme.com', 'VIGENTE', '2026-08-01T00:00:00Z');
-                 INSERT INTO cita_visitantes (uuid, cita_id, cedula, nombre) VALUES ('v1', 1, '1-2345', 'Jenna');
-                 INSERT INTO gafetes (numero, tipo, estado) VALUES (9, 'VISITA', 'DISPONIBLE');",
-            )
-            .unwrap();
-        let gafete_id: i64 = connection
-            .query_row("SELECT id FROM gafetes WHERE numero = 9", [], |row| {
-                row.get(0)
-            })
-            .unwrap();
-        let writer = SqliteGafetesIncidentes::new(&connection);
-
-        writer
-            .registrar_perdido(
-                gafete_id,
-                Utc::now(),
-                1,
-                Some(PortadorGafete::Visita(1)),
-                None,
-            )
-            .unwrap();
-
-        let historial = writer.historial(gafete_id).unwrap();
-        assert_eq!(historial.len(), 1);
-        assert_eq!(historial[0].responsable_nombre.as_deref(), Some("Jenna"));
     }
 }

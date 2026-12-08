@@ -8,9 +8,8 @@
 //! Esa respuesta es del núcleo, no de cada pantalla: así escritorio y móvil
 //! cuentan lo mismo y ninguna tiene que juntar cuatro listas para averiguarlo.
 //!
-//! Mira lo abierto en este equipo y, si la sesión puede usar la nube, lo abierto
-//! por el otro dispositivo del sitio (las cachés `*_remotos`). Consulta directo
-//! por número, sin pasar por las listas de activos, que pueden venir recortadas.
+//! Mira lo abierto en este equipo. Consulta directo por número, sin pasar por
+//! las listas de activos, que pueden venir recortadas.
 
 use rusqlite::params;
 
@@ -32,14 +31,13 @@ pub enum ClaseTenedorGafete {
     Kof,
 }
 
-/// Dónde vive el registro: en este equipo (con su `id`) o en el otro
-/// dispositivo del sitio (con su `uuid`). Es lo que hace falta para cerrarlo.
+/// El registro que tiene el gafete (su `id` local): es lo que hace falta
+/// para cerrarlo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[cfg_attr(feature = "serde", serde(tag = "tipo", rename_all = "snake_case"))]
 pub enum OrigenTenedorGafete {
     Local { id: i64 },
-    Remoto { uuid: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,33 +53,21 @@ pub struct TenedorGafete {
 }
 
 impl AppCore {
-    /// Todos los que tienen abierto el gafete `numero`, de cualquier clase:
-    /// primero lo de este equipo y después lo del otro dispositivo. Vacío si
-    /// nadie lo tiene. Más de uno es normal (conjuntos de gafetes distintos).
+    /// Todos los que tienen abierto el gafete `numero`, de cualquier clase.
+    /// Vacío si nadie lo tiene. Más de uno es normal (conjuntos de gafetes
+    /// distintos).
     pub fn tenedores_del_gafete(
         &self,
         actor: &UsuarioSesion,
         numero: i64,
     ) -> Result<Vec<TenedorGafete>, DatabaseError> {
-        #[cfg_attr(not(feature = "nube"), allow(unused_mut))]
-        let mut tenedores = self.tenedores_locales(numero)?;
-        #[cfg(feature = "nube")]
-        if self.autorizar_uso_nube(actor).is_ok() {
-            tenedores.extend(self.tenedores_remotos(numero)?);
-        }
-        #[cfg(not(feature = "nube"))]
         let _ = actor;
-        Ok(tenedores)
-    }
-
-    fn tenedores_locales(&self, numero: i64) -> Result<Vec<TenedorGafete>, DatabaseError> {
         let mut tenedores = self.leer_tenedores(
             "SELECT id, contratista_nombre, empresa_nombre FROM registro_ingresos
              WHERE fecha_hora_salida IS NULL AND gafete_numero = ?1
              ORDER BY fecha_hora_ingreso",
             numero,
             ClaseTenedorGafete::Contratista,
-            true,
         )?;
         tenedores.extend(self.leer_tenedores(
             "SELECT id, nombre, empresa_nombre FROM registro_ingresos_proveedor
@@ -89,7 +75,6 @@ impl AppCore {
              ORDER BY fecha_hora_ingreso",
             numero,
             ClaseTenedorGafete::Proveedor,
-            true,
         )?);
         tenedores.extend(self.leer_tenedores(
             "SELECT id, nombre, motivo FROM registro_ingresos_correo
@@ -97,7 +82,6 @@ impl AppCore {
              ORDER BY fecha_hora_ingreso",
             numero,
             ClaseTenedorGafete::Correo,
-            true,
         )?);
         tenedores.extend(self.leer_tenedores(
             "SELECT id, encargado_nombre, encargado_codigo_empleado
@@ -106,66 +90,24 @@ impl AppCore {
              ORDER BY fecha_hora_entrega",
             numero,
             ClaseTenedorGafete::Kof,
-            true,
-        )?);
-        Ok(tenedores)
-    }
-
-    #[cfg(feature = "nube")]
-    fn tenedores_remotos(&self, numero: i64) -> Result<Vec<TenedorGafete>, DatabaseError> {
-        let mut tenedores = self.leer_tenedores(
-            "SELECT uuid, contratista_nombre, empresa_nombre FROM ingresos_remotos
-             WHERE gafete_numero = ?1 ORDER BY hora_entrada",
-            numero,
-            ClaseTenedorGafete::Contratista,
-            false,
-        )?;
-        tenedores.extend(self.leer_tenedores(
-            "SELECT uuid, nombre, empresa_nombre FROM ingresos_proveedor_remotos
-             WHERE gafete_numero = ?1 ORDER BY hora_entrada",
-            numero,
-            ClaseTenedorGafete::Proveedor,
-            false,
-        )?);
-        tenedores.extend(self.leer_tenedores(
-            "SELECT uuid, nombre, motivo FROM ingresos_correo_remotos
-             WHERE gafete_numero = ?1 ORDER BY hora_entrada",
-            numero,
-            ClaseTenedorGafete::Correo,
-            false,
-        )?);
-        tenedores.extend(self.leer_tenedores(
-            "SELECT uuid, encargado_nombre, encargado_codigo_empleado
-             FROM prestamos_gafete_provisional_remotos
-             WHERE gafete_numero = ?1 ORDER BY hora_entrega",
-            numero,
-            ClaseTenedorGafete::Kof,
-            false,
         )?);
         Ok(tenedores)
     }
 
     /// Las tres columnas de cada consulta van siempre en el mismo orden: el
-    /// identificador del registro (`id` local o `uuid` remoto), el nombre y el
-    /// detalle.
+    /// `id` del registro, el nombre y el detalle.
     fn leer_tenedores(
         &self,
         sql: &str,
         numero: i64,
         clase: ClaseTenedorGafete,
-        local: bool,
     ) -> Result<Vec<TenedorGafete>, DatabaseError> {
         let mut statement = self.connection.prepare(sql)?;
         let filas = statement
             .query_map(params![numero], |row| {
-                let origen = if local {
-                    OrigenTenedorGafete::Local { id: row.get(0)? }
-                } else {
-                    OrigenTenedorGafete::Remoto { uuid: row.get(0)? }
-                };
                 Ok(TenedorGafete {
                     clase,
-                    origen,
+                    origen: OrigenTenedorGafete::Local { id: row.get(0)? },
                     nombre: row.get(1)?,
                     detalle: row.get(2)?,
                 })
@@ -367,83 +309,6 @@ mod tests {
         assert_eq!(
             clases,
             vec![ClaseTenedorGafete::Correo, ClaseTenedorGafete::Kof]
-        );
-    }
-
-    #[cfg(feature = "nube")]
-    #[test]
-    fn incluye_lo_abierto_por_el_otro_dispositivo_despues_de_lo_local() {
-        let (core, actor, empresa_proveedor, encargado) = nucleo_con_un_gafete_de_cada_conjunto();
-        let [contratista, ..] =
-            ocupar_el_gafete_1_en_las_cuatro_clases(&core, &actor, empresa_proveedor, encargado);
-        core.connection
-            .execute_batch(
-                "INSERT INTO ingresos_remotos (uuid, sitio_id, contratista_nombre, hora_entrada,
-                     dispositivo_entrada_id, actualizado_en, empresa_nombre, gafete_numero)
-                 VALUES ('r-c', 's1', 'ZAIDA MADRIGAL', '2026-10-17T11:00:00Z', 'otro',
-                     '2026-10-17T11:00:00Z', 'BAC', 1);
-                 INSERT INTO ingresos_proveedor_remotos (uuid, sitio_id, cedula, nombre,
-                     empresa_nombre, placa, gafete_numero, hora_entrada, usuario_entrada_nombre,
-                     dispositivo_entrada_id, actualizado_en)
-                 VALUES ('r-p', 's1', '2-2222-2222', 'Ana', 'Maika', NULL, 1,
-                     '2026-10-17T11:00:00Z', 'Otro', 'otro', '2026-10-17T11:00:00Z');
-                 INSERT INTO ingresos_correo_remotos (uuid, sitio_id, cedula, nombre, motivo,
-                     placa, gafete_numero, hora_entrada, usuario_entrada_nombre,
-                     dispositivo_entrada_id, actualizado_en)
-                 VALUES ('r-m', 's1', '3-3333-3333', 'Luis', 'Reunión', NULL, 1,
-                     '2026-10-17T11:00:00Z', 'Otro', 'otro', '2026-10-17T11:00:00Z');
-                 INSERT INTO prestamos_gafete_provisional_remotos (uuid, sitio_id,
-                     encargado_nombre, encargado_codigo_empleado, gafete_numero, hora_entrega,
-                     usuario_entrega_nombre, actualizado_en)
-                 VALUES ('r-k', 's1', 'Mario', '111', 1, '2026-10-17T11:00:00Z', 'Otro',
-                     '2026-10-17T11:00:00Z');
-                 INSERT INTO ingresos_remotos (uuid, sitio_id, contratista_nombre, hora_entrada,
-                     dispositivo_entrada_id, actualizado_en, gafete_numero)
-                 VALUES ('r-otro-numero', 's1', 'NO', '2026-10-17T11:00:00Z', 'otro',
-                     '2026-10-17T11:00:00Z', 2);",
-            )
-            .unwrap();
-
-        let tenedores = core.tenedores_del_gafete(&actor, 1).unwrap();
-
-        // Lo local primero (4) y después lo remoto (4), sin el de otro número.
-        assert_eq!(tenedores.len(), 8);
-        assert_eq!(
-            tenedores[0].origen,
-            OrigenTenedorGafete::Local { id: contratista }
-        );
-        let remotos: Vec<_> = tenedores[4..]
-            .iter()
-            .map(|tenedor| (tenedor.clase, tenedor.origen.clone()))
-            .collect();
-        assert_eq!(
-            remotos,
-            vec![
-                (
-                    ClaseTenedorGafete::Contratista,
-                    OrigenTenedorGafete::Remoto {
-                        uuid: "r-c".to_string()
-                    }
-                ),
-                (
-                    ClaseTenedorGafete::Proveedor,
-                    OrigenTenedorGafete::Remoto {
-                        uuid: "r-p".to_string()
-                    }
-                ),
-                (
-                    ClaseTenedorGafete::Correo,
-                    OrigenTenedorGafete::Remoto {
-                        uuid: "r-m".to_string()
-                    }
-                ),
-                (
-                    ClaseTenedorGafete::Kof,
-                    OrigenTenedorGafete::Remoto {
-                        uuid: "r-k".to_string()
-                    }
-                ),
-            ]
         );
     }
 }

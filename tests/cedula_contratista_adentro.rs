@@ -19,20 +19,20 @@ fn sesion() -> UsuarioSesion {
     UsuarioSesion {
         id: 1,
         cedula: "U1".into(),
-        nombre: "Operador".into(),
-        rol: RolUsuario::Operador,
+        nombre: "Administrador".into(),
+        rol: RolUsuario::Administrador,
     }
 }
 
-/// Base con un contratista (cédula 100100100) y, según `adentro`, un
-/// ingreso abierto suyo en este equipo o en el otro de la unidad.
-fn base(adentro: Option<&str>) -> AppCore {
+/// Base con un contratista (cédula 100100100) y, si `adentro`, un ingreso
+/// abierto suyo.
+fn base(adentro: bool) -> AppCore {
     let connection = Connection::open_in_memory().unwrap();
     initialize_database(&connection).unwrap();
     connection
         .execute_batch(
             "INSERT INTO usuarios(id,cedula,nombre,password_hash,rol,activo) VALUES
-                (1,'U1','Operador','hash','OPERADOR',1);
+                (1,'U1','Administrador','hash','ADMINISTRADOR',1);
              INSERT INTO empresas(id,nombre,activo) VALUES (1,'Empresa',1);
              INSERT INTO contratistas(
                 id,cedula,nombre,empresa_id,tipo_ingreso,fecha_vencimiento_praind,
@@ -40,8 +40,8 @@ fn base(adentro: Option<&str>) -> AppCore {
              ) VALUES (1,'100100100','PERSONA',1,'SWAT',NULL,0,1);",
         )
         .unwrap();
-    match adentro {
-        Some("este_equipo") => connection
+    if adentro {
+        connection
             .execute_batch(
                 "INSERT INTO registro_ingresos (
                     contratista_id, empresa_id, fecha_hora_ingreso, medio_ingreso, tipo_ingreso,
@@ -54,17 +54,7 @@ fn base(adentro: Option<&str>) -> AppCore {
                     'Operador', 0, 1, 'PERMITIDO', 1, 'uuid-ingreso'
                  )",
             )
-            .unwrap(),
-        Some("otro_equipo") => connection
-            .execute_batch(
-                "INSERT INTO ingresos_remotos (
-                    uuid, sitio_id, contratista_nombre, hora_entrada,
-                    dispositivo_entrada_id, actualizado_en, contratista_cedula
-                 ) VALUES ('u-remoto', 's1', 'PERSONA', '2026-10-05T08:00:00Z', 'otro',
-                           '2026-10-05T08:00:00Z', '1-0010-0100')",
-            )
-            .unwrap(),
-        _ => {}
+            .unwrap();
     }
     AppCore::new(connection)
 }
@@ -83,14 +73,14 @@ fn con_cedula(cedula: &str) -> DatosActualizacionContratista {
 
 #[test]
 fn afuera_se_le_puede_cambiar_la_cedula() {
-    let core = base(None);
+    let core = base(false);
     core.actualizar_contratista(&sesion(), 1, con_cedula("200200200"))
         .unwrap();
 }
 
 #[test]
 fn adentro_en_este_equipo_no_se_le_cambia_la_cedula() {
-    let core = base(Some("este_equipo"));
+    let core = base(true);
     let error = core
         .actualizar_contratista(&sesion(), 1, con_cedula("200200200"))
         .unwrap_err();
@@ -105,17 +95,8 @@ fn adentro_en_este_equipo_no_se_le_cambia_la_cedula() {
 }
 
 #[test]
-fn adentro_en_el_otro_equipo_tampoco_aunque_alla_la_cedula_venga_con_guiones() {
-    let core = base(Some("otro_equipo"));
-    assert!(matches!(
-        core.actualizar_contratista(&sesion(), 1, con_cedula("200200200")),
-        Err(ContratistaServiceError::CedulaConIngresoActivo)
-    ));
-}
-
-#[test]
 fn adentro_igual_se_puede_editar_lo_demas_y_la_misma_cedula_escrita_distinto() {
-    let core = base(Some("este_equipo"));
+    let core = base(true);
     // La misma cédula con guiones no es un cambio: se guarda igual.
     core.actualizar_contratista(&sesion(), 1, con_cedula("1-0010-0100"))
         .unwrap();

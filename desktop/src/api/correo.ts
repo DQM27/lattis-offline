@@ -1,7 +1,5 @@
 import { invoke } from "./invocar";
-import { solicitarSincronizacionNube } from "../eventosNube";
-import { cerrarIngresoCorreoRemoto, listarIngresosCorreoRemotos } from "./nube";
-import type { IngresoCorreoRemoto } from "./nube";
+import { avisarCambioLocal } from "../eventosLocales";
 
 // Espejo de comandos/correo.rs y dto/correo.rs -- ingreso "por correo":
 // visita autorizada por correo (generalmente entrevistas de RH), comodín
@@ -33,100 +31,60 @@ export interface SolicitudIngresoCorreo {
 
 export async function registrarIngresoCorreo(solicitud: SolicitudIngresoCorreo): Promise<number> {
   const id = await invoke<number>("registrar_ingreso_correo", { solicitud });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
 export async function registrarSalidaCorreo(id: number): Promise<void> {
   await invoke("registrar_salida_correo", { id });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
 export function listarCorreosActivos(): Promise<CorreoActivoResumen[]> {
   return invoke("listar_correos_activos");
 }
 
-// ---- Local + remoto fusionados (mismo criterio que api/proveedores.ts) ----
+/** Fila de la pantalla "Activos". */
+export type FilaCorreoActiva = CorreoActivoResumen;
 
-export interface FilaCorreoLocal extends CorreoActivoResumen {
-  origen: "local";
+/** Clave estable para la grilla. */
+export function claveFilaCorreoActiva(fila: FilaCorreoActiva): string {
+  return String(fila.id);
 }
 
-export interface FilaCorreoRemota {
-  origen: "remoto";
-  uuid_remoto: string;
-  id: null;
+export function listarTodosLosCorreosActivos(): Promise<FilaCorreoActiva[]> {
+  return listarCorreosActivos();
+}
+
+export function cerrarFilaCorreoActiva(fila: FilaCorreoActiva): Promise<void> {
+  return registrarSalidaCorreo(fila.id);
+}
+
+// ---- Historial ----
+
+/** Espejo de `comandos::correo::HistorialIngresoCorreo`: un ingreso por
+ * correo (abierto o cerrado) de este equipo. */
+export interface HistorialIngresoCorreo {
+  uuid: string;
   cedula: string;
   nombre: string;
   motivo: string;
   placa: string | null;
   gafete_numero: number;
-  fecha_hora_ingreso: string;
-  usuario_ingreso_nombre: string;
-}
-
-export type FilaCorreoActiva = FilaCorreoLocal | FilaCorreoRemota;
-
-function filaDesdeRemoto(remoto: IngresoCorreoRemoto): FilaCorreoActiva {
-  return {
-    origen: "remoto",
-    uuid_remoto: remoto.uuid,
-    id: null,
-    cedula: remoto.cedula,
-    nombre: remoto.nombre,
-    motivo: remoto.motivo,
-    placa: remoto.placa,
-    gafete_numero: remoto.gafete_numero,
-    fecha_hora_ingreso: remoto.hora_entrada,
-    usuario_ingreso_nombre: remoto.usuario_entrada_nombre,
-  };
-}
-
-/** Clave estable para la grilla: `id` es `null` en una remota. */
-export function claveFilaCorreoActiva(fila: FilaCorreoActiva): string {
-  return fila.origen === "local" ? `local-${fila.id}` : `remoto-${fila.uuid_remoto}`;
-}
-
-export async function listarTodosLosCorreosActivos(): Promise<FilaCorreoActiva[]> {
-  const [locales, remotos] = await Promise.all([listarCorreosActivos(), listarIngresosCorreoRemotos()]);
-  return [
-    ...locales.map((fila): FilaCorreoActiva => ({ ...fila, origen: "local" })),
-    ...remotos.map(filaDesdeRemoto),
-  ];
-}
-
-/** Local: cierra en este equipo. Remota: cierra directo contra la nube. */
-export async function cerrarFilaCorreoActiva(fila: FilaCorreoActiva): Promise<void> {
-  if (fila.origen === "local") {
-    await registrarSalidaCorreo(fila.id);
-  } else {
-    await cerrarIngresoCorreoRemoto(fila.uuid_remoto);
-  }
-}
-
-// ---- Historial (exclusivo de escritorio) ----
-
-/** Espejo de `comandos::correo::HistorialIngresoCorreoRemoto` (caché
- * `historial_ingresos_correo_sitio`, toda la unidad). */
-export interface HistorialIngresoCorreoRemoto {
-  uuid: string;
-  cedula: string;
-  nombre: string;
-  motivo: string | null;
-  placa: string | null;
-  gafete_numero: number | null;
   /** ISO 8601 (UTC). */
   fecha_hora_ingreso: string;
   fecha_hora_salida: string | null;
-  usuario_ingreso_nombre: string | null;
+  usuario_ingreso_nombre: string;
   usuario_salida_nombre: string | null;
 }
 
-export function listarHistorialIngresosCorreoSitio(
+/** `desde`/`hasta`: "YYYY-MM-DD" o `undefined` para no acotar ese extremo
+ * (ver `rango_utc`). */
+export function listarHistorialIngresosCorreo(
   desde?: string,
   hasta?: string,
-): Promise<HistorialIngresoCorreoRemoto[]> {
-  return invoke("listar_historial_ingresos_correo_sitio", {
+): Promise<HistorialIngresoCorreo[]> {
+  return invoke("listar_historial_ingresos_correo", {
     desde: desde ?? null,
     hasta: hasta ?? null,
   });

@@ -257,12 +257,12 @@ export interface TablaProps<T> {
   id?: string;
   /** La pantalla todavía está trayendo datos. Muestra "Cargando…" dentro de
    * la grilla sólo mientras no haya ninguna fila: los refrescos posteriores
-   * (Realtime, pulso de sincronización) mantienen las filas viejas a la
+   * (otra pantalla registró un cambio) mantienen las filas viejas a la
    * vista en vez de taparlas con un aviso cada vez. */
   cargando?: boolean;
   /** Identidad estable de cada fila. Con esto, al refrescar los datos AG
    * Grid reconoce la misma fila en vez de redibujar todo, y hace destellar
-   * las celdas que cambiaron (ej. una salida que llega por Realtime). */
+   * las celdas que cambiaron (ej. una salida registrada en otra pantalla). */
   idFila?: (fila: T) => string;
   /** Clases CSS extra para una fila según sus datos (ej. resaltar a quien
    * lleva más de 12 horas adentro): clase -> condición. Son `rowClassRules`
@@ -372,7 +372,7 @@ function TablaBase<T>(
   const conFiltro = filtrosPorColumna === true && filtrosVisibles;
 
   // "Cargando…" sólo en la PRIMERA carga: después, cada recarga (cambio de
-  // vista, Realtime) con la lista vacía mostraba "Cargando…" y enseguida
+  // vista, cambio en otra pantalla) con la lista vacía mostraba "Cargando…" y enseguida
   // "Sin resultados" -- se veía como un parpadeo (reportado por el usuario
   // 2026-09-23). Estado ajustado durante el render, patrón de React en vez
   // de un efecto.
@@ -408,7 +408,7 @@ function TablaBase<T>(
         // Columna sin dato (botón "Salida" de Activos): AG Grid 36 la
         // refresca a la fuerza en CADA actualización de filas -- no tiene un
         // valor que comparar -- y con `enableCellChangeFlash` la hacía
-        // destellar en cada recarga (Realtime, pulso de sincronización) aunque
+        // destellar en cada recarga aunque
         // nada hubiera cambiado (hallazgo del usuario, 2026-11-13).
         if (resto.field === undefined && resto.valueGetter === undefined) {
           columna = { ...columna, enableCellChangeFlash: false };

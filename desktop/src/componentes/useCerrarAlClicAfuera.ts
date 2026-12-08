@@ -9,7 +9,7 @@ import type { RefObject } from "react";
  *
  * `mousedown` (no `click`) para cerrar antes de que un clic en otra parte de
  * la app dispare su propio manejador -- mismo criterio que el cierre por blur
- * de `SalidaRutaModal`/`ListaFlotante`.
+ * de `ListaFlotante`.
  *
  * Estaba copiado en MenuAcciones, MenuContextualSecciones, MenuUsuario,
  * SelectorRangoFecha y Tabla (auditoría 2026-11-13).

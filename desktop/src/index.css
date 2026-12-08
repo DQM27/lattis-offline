@@ -1036,21 +1036,21 @@ textarea::placeholder {
   line-height: 1;
 }
 
-/* Punto de conexión (BarraNube.tsx) cuando algo está caído: late despacio entre
-   opaco y casi transparente -- se nota de reojo sin gritar. Quien pide menos
-   movimiento lo ve fijo. */
+/* Punto que late despacio entre opaco y casi transparente (aviso crítico de
+   permanencia): se nota de reojo sin gritar. Quien pide menos movimiento lo
+   ve fijo. */
 @keyframes parpadeo-conexion {
   50% {
     opacity: 0.2;
   }
 }
 
-.punto-conexion-parpadeo {
+.punto-parpadeo {
   animation: parpadeo-conexion 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .punto-conexion-parpadeo {
+  .punto-parpadeo {
     animation: none;
   }
 }
@@ -1073,7 +1073,7 @@ textarea::placeholder {
 }
 
 /* El nivel crítico (más de 14 h): rojo; el ícono late con la clase
-   `punto-conexion-parpadeo`, igual que la conexión caída. */
+   `punto-parpadeo`, igual que la conexión caída. */
 .aviso-permanencia-critico {
   color: var(--error);
 }
@@ -1111,8 +1111,8 @@ textarea::placeholder {
   background: color-mix(in srgb, var(--texto) 10%, transparent);
 }
 
-/* Ícono de "Sincronizar" (BarraNube.tsx) mientras la sincronización manual
-   está en curso — mismo criterio que un spinner, sin agregar una librería. */
+/* Ícono que gira mientras algo está en curso — mismo criterio que un
+   spinner, sin agregar una librería. */
 @keyframes girar {
   to {
     transform: rotate(360deg);
@@ -1429,23 +1429,6 @@ textarea::placeholder {
   max-height: calc(100vh - 9rem);
   margin: 0 auto;
 }
-.detalle-contratista-carga {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-top: auto;
-  padding-top: 1rem;
-  border-top: 1px solid var(--borde);
-}
-.detalle-contratista-carga p { margin: 0; }
-/* Una sola fila y cada texto en una línea: si no, el botón se parte en dos. */
-.detalle-contratista-carga-botones {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.detalle-contratista-carga-botones .boton { white-space: nowrap; }
-
 /* Conteo de gafetes (pantalla Gafetes, vista "Conteo"). La página nunca
    hace scroll: sólo el tablero, por dentro, si los gafetes no caben. */
 .conteo {

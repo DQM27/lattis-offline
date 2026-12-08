@@ -2,25 +2,34 @@
 
 use rusqlite::Connection;
 
+use crate::database::queries::funciones::reglas_acceso;
 use crate::database::queries::ingresos::{FiltroIngresosActivos, SqliteIngresosQuery};
 use crate::database::repositories::contratista_repository::SqliteContratistaRepository;
 use crate::database::repositories::empresa_repository::SqliteEmpresaRepository;
 use crate::database::repositories::gafete_repository::SqliteGafeteRepository;
 use crate::database::repositories::registro_ingreso_repository::SqliteRegistroIngresoRepository;
-use crate::domain::permanencia::{
-    NivelPermanencia, ResumenPermanencia, nivel_de_permanencia, resumir_permanencia,
-};
+use crate::domain::permanencia::{NivelPermanencia, ResumenPermanencia, resumir_permanencia};
 use crate::domain::resultado_acceso::ResultadoAcceso;
 use crate::services::autenticacion_service::UsuarioSesion;
 use crate::services::error::RegistroIngresoServiceError;
 use crate::services::registro_ingreso_service::{
-    ListaIngresosActivosResumen, PreparacionIngreso, RegistroIngresoConsultaService,
-    RegistroIngresoService, ResultadoRegistroEntrada,
+    BloqueoIngreso, ListaIngresosActivosResumen, PreparacionIngreso,
+    RegistroIngresoConsultaService, RegistroIngresoService, ResultadoRegistroEntrada,
 };
-use crate::tiempo::{fecha_costa_rica, parsear_utc};
+use crate::tiempo::fecha_costa_rica;
 
 use super::AppCore;
 use super::unidad_de_trabajo::en_savepoint;
+
+/// Por qué no se registró un ingreso de contratista (ver
+/// [`AppCore::registrar_ingreso_con_reglas`]).
+#[derive(Debug, thiserror::Error)]
+pub enum IngresoError {
+    #[error(transparent)]
+    Servicio(#[from] RegistroIngresoServiceError),
+    #[error("ingreso bloqueado: {0:?}")]
+    Bloqueado(BloqueoIngreso),
+}
 
 /// Lo que la barra de estado muestra sobre la gente que lleva demasiado
 /// adentro (ver `domain::permanencia`): los conteos y los textos ya redactados.
@@ -78,6 +87,7 @@ impl AppCore {
         let gafetes = SqliteGafeteRepository::new(&self.connection);
         let hoy = fecha_costa_rica(self.reloj.ahora_utc());
         let mut preparacion = RegistroIngresoService::new(&contratistas, &registros, &gafetes)
+            .con_reglas(reglas_acceso(&self.connection)?)
             .preparar_ingreso(&empresas, contratista_id, hoy)?;
         if preparacion.resultado_acceso == ResultadoAcceso::PermitidoConAdvertencia {
             preparacion.aviso_praind = preparacion
@@ -85,6 +95,25 @@ impl AppCore {
                 .map(|fecha| crate::mensajes::mensaje_vencimiento_praind(fecha, hoy));
         }
         Ok(preparacion)
+    }
+
+    /// Ingreso de contratista con todas sus reglas: primero las de la vista
+    /// previa (`preparar_ingreso`, ver `PreparacionIngreso::bloqueo`: acceso,
+    /// PRAIND, empresa activa, ingreso ya abierto) y después la escritura
+    /// (`registrar_ingreso`, que valida placa y gafete dentro de su
+    /// transacción). Es lo que llama la pantalla al registrar.
+    pub fn registrar_ingreso_con_reglas(
+        &self,
+        actor: &UsuarioSesion,
+        contratista_id: i64,
+        medio: crate::models::medio_ingreso::MedioIngreso,
+        gafete: Option<i64>,
+        placa: Option<String>,
+    ) -> Result<ResultadoRegistroEntrada, IngresoError> {
+        if let Some(bloqueo) = self.preparar_ingreso(contratista_id)?.bloqueo() {
+            return Err(IngresoError::Bloqueado(bloqueo));
+        }
+        Ok(self.registrar_ingreso(actor, contratista_id, medio, gafete, placa)?)
     }
 
     pub fn registrar_ingreso(
@@ -102,21 +131,14 @@ impl AppCore {
             let contratistas = SqliteContratistaRepository::new(transaction);
             let registros = SqliteRegistroIngresoRepository::new(transaction);
             let gafetes = SqliteGafeteRepository::new(transaction);
-            RegistroIngresoService::new(&contratistas, &registros, &gafetes).registrar_entrada(
-                contratista_id,
-                medio,
-                gafete,
-                placa,
-                actor.id,
-                ahora,
-            )
+            RegistroIngresoService::new(&contratistas, &registros, &gafetes)
+                .con_reglas(reglas_acceso(transaction)?)
+                .registrar_entrada(contratista_id, medio, gafete, placa, actor.id, ahora)
         })
     }
 
     /// Las reglas de [`Self::registrar_ingreso`] sin escribir ni abrir
-    /// transacción: lo que sabe este equipo (y su caché del otro equipo de
-    /// la unidad). `con_nube` lo corre antes de ir a la red, así lo que ya se
-    /// sabe acá no gasta ninguna consulta; la escritura lo vuelve a validar.
+    /// transacción; la escritura las vuelve a validar.
     pub fn validar_ingreso(
         &self,
         actor: &UsuarioSesion,
@@ -129,14 +151,16 @@ impl AppCore {
         let contratistas = SqliteContratistaRepository::new(&self.connection);
         let registros = SqliteRegistroIngresoRepository::new(&self.connection);
         let gafetes = SqliteGafeteRepository::new(&self.connection);
-        RegistroIngresoService::new(&contratistas, &registros, &gafetes).validar_entrada(
-            contratista_id,
-            medio,
-            gafete,
-            placa,
-            actor.id,
-            self.reloj.ahora_utc(),
-        )?;
+        RegistroIngresoService::new(&contratistas, &registros, &gafetes)
+            .con_reglas(reglas_acceso(&self.connection)?)
+            .validar_entrada(
+                contratista_id,
+                medio,
+                gafete,
+                placa,
+                actor.id,
+                self.reloj.ahora_utc(),
+            )?;
         Ok(())
     }
 
@@ -145,49 +169,21 @@ impl AppCore {
         filtro: &FiltroIngresosActivos,
     ) -> Result<ListaIngresosActivosResumen, RegistroIngresoServiceError> {
         RegistroIngresoConsultaService::new(&SqliteIngresosQuery::new(&self.connection))
+            .con_reglas(reglas_acceso(&self.connection)?)
             .listar_activos(filtro, self.reloj.ahora_utc(), self.umbrales_permanencia)
     }
 
-    /// Nivel de permanencia de un ingreso por su hora de entrada en texto (los
-    /// ingresos abiertos en otro dispositivo llegan así desde la caché de la
-    /// nube), con el reloj y los umbrales de este núcleo. Una hora que no se
-    /// puede leer cuenta como normal: mejor no alertar que alertar sin saber.
-    pub fn nivel_permanencia_de_entrada(&self, hora_entrada: &str) -> NivelPermanencia {
-        match parsear_utc(hora_entrada) {
-            Ok(ingreso) => {
-                nivel_de_permanencia(ingreso, self.reloj.ahora_utc(), self.umbrales_permanencia)
-            }
-            Err(error) => {
-                log::warn!("permanencia: hora de entrada ilegible ({hora_entrada}): {error}");
-                NivelPermanencia::Normal
-            }
-        }
-    }
-
-    /// Cuánta gente lleva más de 12 h (aviso) y más de 14 h (crítico) adentro,
-    /// sumando los ingresos de este dispositivo y, si la sesión puede usar la
-    /// nube, los abiertos por otros dispositivos del sitio.
+    /// Cuánta gente lleva más de 12 h (aviso) y más de 14 h (crítico) adentro.
     pub fn avisos_permanencia(
         &self,
         actor: &UsuarioSesion,
     ) -> Result<AvisosPermanencia, RegistroIngresoServiceError> {
         let locales = self.listar_ingresos_activos(&FiltroIngresosActivos::default())?;
-        // `mut` sólo hace falta con la nube (ahí se suman los remotos).
-        #[cfg_attr(not(feature = "nube"), allow(unused_mut))]
-        let mut niveles: Vec<NivelPermanencia> = locales
+        let niveles: Vec<NivelPermanencia> = locales
             .items
             .iter()
             .map(|ingreso| ingreso.nivel_permanencia)
             .collect();
-        #[cfg(feature = "nube")]
-        if let Ok(remotos) = self.listar_ingresos_remotos(actor) {
-            niveles.extend(
-                remotos
-                    .iter()
-                    .map(|remoto| self.nivel_permanencia_de_entrada(&remoto.hora_entrada)),
-            );
-        }
-        #[cfg(not(feature = "nube"))]
         let _ = actor;
         Ok(AvisosPermanencia::desde(resumir_permanencia(niveles)))
     }

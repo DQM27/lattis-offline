@@ -8,20 +8,10 @@ license = "MIT"
 [features]
 default = []
 dev-auth = []
-serde = ["dep:serde", "chrono/serde", "control_acceso_reglas/serde"]
-# `p256`/`sha2`/`base64`: identidad del dispositivo por par de claves
-# (`nube::firmante`) -- firma ES256 de la aserción, huella RFC 7638 y
-# codificación base64url. `p256` ya venía en el árbol vía `jsonwebtoken`.
-nube = ["dep:reqwest", "dep:serde_json", "dep:jsonwebtoken", "dep:p256", "dep:sha2", "dep:base64", "dep:regex", "serde"]
-# Escritorio: la clave privada del dispositivo se guarda con DPAPI
-# (`dep:windows`, ligado al usuario de Windows). `machine-uid` queda sólo
-# para la metadata forense de vinculación (ver
-# `identificador_de_esta_maquina`, usada por `desktop-tauri`).
-cifrado-secreto-dispositivo = ["dep:machine-uid", "dep:windows"]
+serde = ["dep:serde", "dep:serde_json", "chrono/serde", "control_acceso_reglas/serde"]
 
 [dependencies]
-# Reglas de negocio puras, compartidas con el panel web y las Edge Functions
-# (`reglas/`, compiladas a WebAssembly en `reglas/wasm`).
+# Reglas de negocio puras (`reglas/`): sin base de datos, sin red.
 control_acceso_reglas = { path = "reglas" }
 chrono = "0.4.45"
 chrono-tz = "0.10.4"
@@ -40,6 +30,8 @@ chrono-tz = "0.10.4"
 rusqlite = { version = "0.40.2", default-features = false, features = ["functions"] }
 argon2 = "0.6"
 rand_core = { version = "0.6", features = ["getrandom"] }
+# Borra de memoria la clave de recuperación de los respaldos al soltarla.
+zeroize = "1"
 rust_xlsxwriter = { version = "0.100.0", features = ["chrono", "constant_memory"] }
 tempfile = "3"
 thiserror = "2"
@@ -50,62 +42,11 @@ thiserror = "2"
 # sola, sólo habilita el macro para el crate compartido.
 log = "0.4"
 serde = { version = "1", features = ["derive"], optional = true }
+# Sólo para leer la primera carga desde la nube (`importacion::nube`).
 serde_json = { version = "1", optional = true }
-# `brotli` y `gzip`: pide las respuestas comprimidas (`Accept-Encoding: gzip,
-# br`) y las descomprime solo; Supabase elige Brotli, que comprime algo mejor
-# (medido: 261 contra 277 bytes en la configuración de Auth), y gzip queda de
-# respaldo. Casi todas las respuestas del ciclo vienen vacías, pero el primer
-# sync de un equipo (catálogo completo) y el historial del escritorio son JSON
-# que se comprime 5-10x: menos datos móviles y menos espera.
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "http2", "gzip", "brotli"], optional = true }
-# Limpiador de datos personales del registro de errores (`errores::limpieza`).
-# Ya viajaba en el escritorio y en el móvil por otras dependencias.
-regex = { version = "1", optional = true }
-# Verificación offline de los JWT que emite Supabase Auth (ES256, claves
-# asimétricas -- ya confirmado que el proyecto las tiene:
-# /auth/v1/.well-known/jwks.json devuelve 3 claves públicas EC).
-# "rust_crypto": backend puro Rust (RustCrypto), sin dependencia de un
-# compilador de C/cmake -- evita repetir el dolor de cross-compile de
-# OpenSSL que ya documenta docs/pendientes.md para Android/Windows.
-# "aws_lc_rs" sería la otra opción soportada, pero trae ese mismo problema.
-jsonwebtoken = { version = "11", optional = true, features = ["rust_crypto"] }
-# `pkcs8` arrastra el soporte DER de `ecdsa`: Android Keystore entrega las
-# firmas en DER y hay que pasarlas a `r || s` (ver `firma_der_a_jws`).
-p256 = { version = "0.13", default-features = false, features = ["ecdsa", "pkcs8", "std"], optional = true }
-base64 = { version = "0.23", optional = true }
-machine-uid = { version = "0.6", optional = true }
-sha2 = { version = "0.11", default-features = false, optional = true }
-
-[target.'cfg(unix)'.dependencies]
-# `clock_gettime(CLOCK_BOOTTIME)` para el contador de arranque que no se
-# detiene con el equipo suspendido (ver `reloj_arranque`). Ya estaba en el
-# árbol de dependencias.
-libc = "0.2"
-
-[target.'cfg(windows)'.dependencies]
-# DPAPI (`CryptProtectData`/`CryptUnprotectData`) para proteger la clave
-# privada del dispositivo en disco -- ver `cifrado-secreto-dispositivo` arriba y
-# `nube::credenciales`. Misma versión que ya fija `desktop/src-tauri`.
-# DIFERIDO a propósito (ver docs/pendientes.md): `desktop/src-tauri` fija su
-# propio `windows`/`webview2-com` a lo que `wry` (vía tauri) trae
-# transitivamente -- hoy `windows 0.61.3`. Bumpear esta copia sola generaría
-# dos versiones de `windows` en el árbol; se sube junto con
-# `desktop/src-tauri` cuando `wry` adopte `windows` 0.62.
-windows = { version = "=0.62.2", features = [
-    "Win32_Security_Cryptography",
-    "Win32_Foundation",
-], optional = true }
 
 [build-dependencies]
 winresource = "0.1"
-
-[[example]]
-name = "probar_sincronizacion"
-required-features = ["nube"]
-
-[[example]]
-name = "probar_vinculacion"
-required-features = ["nube"]
 
 [lints.clippy]
 pedantic = { level = "warn", priority = -1 }

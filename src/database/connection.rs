@@ -10,10 +10,14 @@ use super::schema::{
     SchemaError, initialize_database, registrar_funciones_propias, verificar_archivo_propio,
 };
 
-pub const DATABASE_PATH_ENV: &str = "CONTROL_ACCESO_DB";
+pub const DATABASE_PATH_ENV: &str = "LATTIS_OFFLINE_DB";
 pub const LOCAL_APP_DATA_ENV: &str = "LOCALAPPDATA";
 
-const APP_DATA_DIRECTORY: &str = "ControlAcceso";
+/// Carpeta de datos de Lattis Offline, en `%LOCALAPPDATA%` (la base) y en
+/// `%APPDATA%` (la clave de la base, ver `clave_cifrado.rs` del escritorio).
+/// Distinta de la de Lattis en línea (`ControlAcceso`) a propósito: si las
+/// dos apps llegan a estar en la misma PC, ninguna abre la base de la otra.
+pub const APP_DATA_DIRECTORY: &str = "LattisOffline";
 const DATABASE_FILE_NAME: &str = "control_acceso.db";
 
 #[derive(Debug, thiserror::Error)]
@@ -123,6 +127,13 @@ pub fn aplicar_clave(connection: &Connection, clave: &[u8; 32]) -> rusqlite::Res
     connection.pragma_update(None, "key", format!("x'{}'", clave_a_hex(clave)))
 }
 
+/// Cambia la clave de una base ya abierta (con su clave) por `clave`, con
+/// el mismo formato que [`aplicar_clave`]. `SQLite3MC` no recifra en modo
+/// WAL: quien llama deja antes `journal_mode` en otro modo.
+pub fn recifrar(connection: &Connection, clave: &[u8; 32]) -> rusqlite::Result<()> {
+    connection.pragma_update(None, "rekey", format!("x'{}'", clave_a_hex(clave)))
+}
+
 fn abrir_conexion(
     path: impl AsRef<Path>,
     clave: Option<&[u8; 32]>,
@@ -205,9 +216,8 @@ pub fn abrir_conexion_secundaria(
 /// Igual que [`abrir_conexion_secundaria`] (misma base de pragmas, sin
 /// `initialize_database`), pero sin `query_only`: para un hilo aparte que sí
 /// necesita escribir -- hoy sólo `GuiState::conexion_secundaria` en
-/// `desktop/src-tauri/src/estado.rs`, que sincroniza con la nube
-/// (`drenar_cola`, `cerrar_ingreso_remoto`) desde una conexión propia para no
-/// competir por el candado de la principal. Unifica lo que antes era una
+/// `desktop/src-tauri/src/estado.rs`, para consultas y exportaciones largas
+/// que no deben competir por el candado de la principal. Unifica lo que antes era una
 /// implementación separada en escritorio con pragmas incompletos (le
 /// faltaban `foreign_keys`/`synchronous`/`trusted_schema`/`secure_delete`,
 /// ver `docs/auditorias/auditoria-rendimiento-core-rust-2026-09-10.md`,
@@ -220,8 +230,8 @@ pub fn abrir_conexion_secundaria_escritura(
 }
 
 /// Borra la base en `path` y sus archivos de diario (`-wal`, `-shm`,
-/// `-journal`), los que existan, para empezar con una base nueva (equipo
-/// reconectado en otra unidad, ver `estado_equipo::base_por_descartar`).
+/// `-journal`), los que existan, para empezar con una base nueva (por
+/// ejemplo, antes de restaurar un respaldo).
 /// Ninguna conexión puede tenerla abierta: en Windows no se borra un archivo
 /// abierto.
 pub fn borrar_archivos_de_base(path: impl AsRef<Path>) -> io::Result<()> {

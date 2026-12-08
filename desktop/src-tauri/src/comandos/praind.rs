@@ -1,56 +1,48 @@
-//! Carnés PRAIND de contratistas (ver
-//! `docs/features-futuras/plan-fotos-praind.md`, fase 3).
-//!
-//! La lógica (base local o descarga, carga por QR o archivo) vive en
-//! `control_acceso::nube::praind`, compartida con el móvil. Acá sólo se
-//! consigue el token del equipo, que nunca sale de Rust.
+//! Carnés PRAIND de contratistas. La imagen se carga desde un archivo de
+//! este equipo y vive sólo en la base local (ver
+//! `control_acceso::database::queries::carnes_praind`).
 
-use control_acceso::nube;
-use control_acceso::nube::praind::{CargaPraind, ErrorPraind, PermisosPraind};
+use control_acceso::database::queries::carnes_praind::{self, ErrorCargaCarne};
+use control_acceso::domain::autorizacion::Operacion;
 
 use crate::estado::GuiState;
 
-const SIN_NUBE: &str = "Este equipo no está conectado a la nube.";
+const SIN_CARNE: &str = "Este contratista no tiene el gafete PRAIND cargado.";
+const CARNE_SIN_IMAGEN: &str = "La imagen de este gafete PRAIND no está en este equipo. \
+     Cárguela de nuevo desde un archivo.";
 
 /// Lo que la vista de detalles necesita saber antes de mostrar el carné.
 #[derive(serde::Serialize)]
 pub struct EstadoCarne {
     /// Ruta del carné vigente, o `None` si el contratista no tiene.
     pub clave: Option<String>,
-    /// Si ya está guardado en este equipo (se ve sin internet).
+    /// Si la imagen está en este equipo.
     pub guardado: bool,
-    /// Si el contratista ya existe en la nube (hace falta para cargar).
-    pub sincronizado: bool,
+    /// Si quien tiene la sesión puede cargar o reemplazar el carné
+    /// (Administrador o Root).
+    pub puede_cargar: bool,
 }
 
-/// Permisos según la nube. Sin conexión o sin nube, todo en falso: la
-/// pantalla sólo deja de ofrecer "Cargar carné"; ver lo guardado no lo usa.
 #[derive(serde::Serialize)]
-pub struct PermisosCarne {
-    #[serde(flatten)]
-    pub permisos: PermisosPraind,
-    pub sin_conexion: bool,
+pub struct CargaCarne {
+    pub clave: String,
+    pub bytes: usize,
+    pub tipo_mime: &'static str,
 }
 
-fn token(state: &GuiState) -> Result<String, ErrorPraind> {
-    if !state.nube_vinculada() {
-        return Err(ErrorPraind::Rechazo {
-            estado: 0,
-            mensaje: SIN_NUBE.to_string(),
-        });
-    }
-    let token = state.autenticar_con_cache().map_err(|error| {
-        if error.es_falta_de_conexion() {
-            ErrorPraind::SinConexion
-        } else {
-            ErrorPraind::Rechazo {
-                estado: 401,
-                mensaje: error.to_string(),
-            }
+fn mensaje_carga(error: ErrorCargaCarne) -> String {
+    match error {
+        ErrorCargaCarne::ContratistaInexistente => "El contratista no existe.".into(),
+        ErrorCargaCarne::Vacio => "El archivo está vacío.".into(),
+        ErrorCargaCarne::MuyGrande => format!(
+            "La imagen pasa de {} MB. Use una foto más liviana.",
+            carnes_praind::MAXIMO_BYTES_CARNE / (1024 * 1024)
+        ),
+        ErrorCargaCarne::FormatoNoAdmitido => {
+            "El archivo tiene que ser una imagen PNG o JPEG.".into()
         }
-    })?;
-    state.core().aplicar_token(&token);
-    Ok(token.access_token)
+        ErrorCargaCarne::Base(error) => super::mensaje_generico(error),
+    }
 }
 
 #[tauri::command(async)]
@@ -58,29 +50,14 @@ pub fn estado_carne_praind(
     contratista_id: i64,
     state: tauri::State<GuiState>,
 ) -> Result<EstadoCarne, String> {
-    state.sesion_activa()?;
-    let carne = nube::praind::estado_carne(&state.conexion_secundaria()?, contratista_id)?;
+    let sesion = state.sesion_activa()?;
+    let carne = carnes_praind::carne_de_contratista(&state.conexion_secundaria()?, contratista_id)
+        .map_err(super::mensaje_generico)?
+        .ok_or_else(|| "El contratista no existe.".to_string())?;
     Ok(EstadoCarne {
         clave: carne.clave,
         guardado: carne.guardado,
-        sincronizado: carne.uuid.is_some(),
-    })
-}
-
-#[tauri::command(async)]
-pub fn permisos_carne_praind(state: tauri::State<GuiState>) -> Result<PermisosCarne, String> {
-    state.sesion_activa()?;
-    let resultado = token(&state)
-        .and_then(|token| nube::praind::permisos(nube::base_url(), nube::apikey(), &token));
-    Ok(match resultado {
-        Ok(permisos) => PermisosCarne {
-            permisos,
-            sin_conexion: false,
-        },
-        Err(error) => PermisosCarne {
-            permisos: PermisosPraind::default(),
-            sin_conexion: error.es_sin_conexion(),
-        },
+        puede_cargar: sesion.rol.puede(Operacion::CargarCarnePraind),
     })
 }
 
@@ -92,29 +69,16 @@ pub fn ver_carne_praind(
     state: tauri::State<GuiState>,
 ) -> Result<tauri::ipc::Response, String> {
     state.sesion_activa()?;
-    let carne = nube::praind::ver_carne(&state.conexion_secundaria()?, contratista_id, || {
-        token(&state)
-    })?;
+    let conexion = state.conexion_secundaria()?;
+    let clave = carnes_praind::carne_de_contratista(&conexion, contratista_id)
+        .map_err(super::mensaje_generico)?
+        .and_then(|carne| carne.clave)
+        .ok_or_else(|| SIN_CARNE.to_string())?;
+    let ahora = control_acceso::tiempo::serializar_utc(chrono::Utc::now());
+    let carne = carnes_praind::abrir_guardado(&conexion, &clave, &ahora)
+        .map_err(super::mensaje_generico)?
+        .ok_or_else(|| CARNE_SIN_IMAGEN.to_string())?;
     Ok(tauri::ipc::Response::new(carne.bytes))
-}
-
-/// Carga el carné desde el enlace del QR. Con `solo_previsualizar` no guarda
-/// nada: devuelve el nombre de la página para compararlo antes.
-#[tauri::command(async)]
-pub fn cargar_carne_praind_desde_qr(
-    contratista_id: i64,
-    enlace: String,
-    solo_previsualizar: bool,
-    state: tauri::State<GuiState>,
-) -> Result<CargaPraind, String> {
-    state.sesion_activa()?;
-    nube::praind::cargar_carne_desde_qr(
-        &state.conexion_secundaria()?,
-        contratista_id,
-        &enlace,
-        solo_previsualizar,
-        || token(&state),
-    )
 }
 
 /// Carga la imagen del carné. Llega en binario (cuerpo crudo del pedido) con
@@ -123,8 +87,11 @@ pub fn cargar_carne_praind_desde_qr(
 pub fn cargar_carne_praind_archivo(
     request: tauri::ipc::Request<'_>,
     state: tauri::State<'_, GuiState>,
-) -> Result<CargaPraind, String> {
-    state.sesion_activa()?;
+) -> Result<CargaCarne, String> {
+    let sesion = state.sesion_activa()?;
+    if !sesion.rol.puede(Operacion::CargarCarnePraind) {
+        return Err("Sólo un administrador puede cargar el gafete PRAIND.".into());
+    }
     let contratista_id: i64 = request
         .headers()
         .get("x-contratista-id")
@@ -134,10 +101,16 @@ pub fn cargar_carne_praind_archivo(
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("El archivo no llegó.".to_string());
     };
-    nube::praind::cargar_carne_archivo(
+    let cargado = carnes_praind::cargar_desde_archivo(
         &state.conexion_secundaria()?,
         contratista_id,
-        bytes.clone(),
-        || token(&state),
+        bytes,
+        chrono::Utc::now(),
     )
+    .map_err(mensaje_carga)?;
+    Ok(CargaCarne {
+        clave: cargado.clave,
+        bytes: cargado.bytes,
+        tipo_mime: cargado.tipo_mime,
+    })
 }

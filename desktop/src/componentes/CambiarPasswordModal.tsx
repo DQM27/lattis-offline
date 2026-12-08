@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { avisos } from "../avisos/avisos";
 import Modal from "./Modal";
-import { cambiarPasswordSupabase } from "../api";
+import { cambiarPassword } from "../api";
 import { esquemaCambioPassword } from "./CambiarPasswordModal.logica";
 
 type ValoresCambioPassword = z.infer<typeof esquemaCambioPassword>;
@@ -12,9 +12,8 @@ type ValoresCambioPassword = z.infer<typeof esquemaCambioPassword>;
  * Cambio rutinario de la propia contraseña, desde el menú del usuario en
  * la barra de estado (pedido del usuario 2026-09-23). Mismo comando que el
  * cambio obligatorio del primer login (`PasoCambioObligatorio` en
- * Login.tsx): `cambiar_password_supabase` revalida la actual contra
- * Supabase y refresca el caché de login offline con la nueva. El escritorio
- * es el único lugar donde se cambia una contraseña (el celular no lo hace).
+ * Login.tsx): `cambiar_password` revalida la actual antes de guardar la
+ * nueva.
  */
 export default function CambiarPasswordModal({ onCerrar }: { onCerrar: () => void }) {
   const {
@@ -29,7 +28,7 @@ export default function CambiarPasswordModal({ onCerrar }: { onCerrar: () => voi
 
   async function alEnviar(valores: ValoresCambioPassword) {
     try {
-      await cambiarPasswordSupabase(valores.passwordActual, valores.passwordNueva);
+      await cambiarPassword(valores.passwordActual, valores.passwordNueva);
       avisos.exito("Contraseña cambiada.");
       onCerrar();
     } catch (error) {

@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Row, named_params, params};
 
-use crate::database::cola_salida;
 use crate::database::error::DatabaseError;
 use crate::database::identificador::generar_uuid_v4;
 use crate::models::medio_ingreso::MedioIngreso;
@@ -202,10 +201,7 @@ impl RegistroIngresoRepository for SqliteRegistroIngresoRepository<'_> {
             return Err(DatabaseError::Sqlite(rusqlite::Error::QueryReturnedNoRows));
         }
 
-        // Capturado antes de encolar: `last_insert_rowid()` refleja el
-        // último INSERT de la conexión, y encolar hace el suyo propio.
         let id = self.connection.last_insert_rowid();
-        cola_salida::encolar(self.connection, "ingreso", &uuid, "crear")?;
 
         Ok(id)
     }
@@ -272,17 +268,6 @@ impl RegistroIngresoRepository for SqliteRegistroIngresoRepository<'_> {
 
             Err(error) => Err(DatabaseError::from(error)),
         }
-    }
-
-    fn cedula_con_ingreso_abierto_en_otro_dispositivo(
-        &self,
-        cedula: &str,
-    ) -> Result<bool, DatabaseError> {
-        Ok(self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM ingresos_remotos WHERE contratista_cedula = ?1)",
-            params![cedula],
-            |fila| fila.get(0),
-        )?)
     }
 
     fn adentro_por_otra_via(&self, cedula: &str) -> Result<Option<ViaIngreso>, DatabaseError> {
@@ -352,13 +337,6 @@ impl RegistroIngresoRepository for SqliteRegistroIngresoRepository<'_> {
         if rows_affected == 0 {
             return Err(DatabaseError::RegistroNoActivo);
         }
-
-        let uuid: String = self.connection.query_row(
-            "SELECT uuid FROM registro_ingresos WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        cola_salida::encolar(self.connection, "ingreso", &uuid, "cerrar")?;
 
         Ok(())
     }

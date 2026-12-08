@@ -7,11 +7,11 @@
 //! y miran la base con una segunda conexión, así que siguen valiendo aunque
 //! por dentro cambie quién abre la transacción o dónde viven los traits.
 //!
-//! Lo que fijan: la salida normal sella hora y operador y encola el aviso a
-//! la nube; una segunda salida falla sin pisar la primera; un id que no
+//! Lo que fijan: la salida normal sella hora y operador; una segunda salida
+//! falla sin pisar la primera; un id que no
 //! existe falla; el gafete queda libre para otro y sólo cuando la salida se
 //! confirmó; y toda salida rechazada (reloj retrocedido, operador inactivo)
-//! no deja escritura alguna, ni siquiera en la cola de sincronización.
+//! no deja escritura alguna.
 //!
 //! Al final, las del lote (`AppCore::registrar_salidas`): cierra varias
 //! salidas en una transacción, una rechazada no frena a las demás, y los
@@ -139,16 +139,6 @@ impl Escenario {
             )
             .unwrap()
     }
-
-    fn avisos_de_cierre(&self) -> i64 {
-        self.inspector
-            .query_row(
-                "SELECT COUNT(*) FROM cola_salida WHERE entidad = 'ingreso' AND operacion = 'cerrar'",
-                [],
-                |fila| fila.get(0),
-            )
-            .unwrap()
-    }
 }
 
 impl Drop for Escenario {
@@ -173,7 +163,7 @@ fn operador(id: i64) -> UsuarioSesion {
 }
 
 #[test]
-fn la_salida_normal_sella_hora_y_operador_y_encola_el_aviso() {
+fn la_salida_normal_sella_hora_y_operador() {
     let escenario = Escenario::nuevo("normal");
     let id = escenario.entrar(&operador(1), 1, 14, 0);
     assert_eq!(escenario.salida_de(id), (None, None));
@@ -188,7 +178,6 @@ fn la_salida_normal_sella_hora_y_operador_y_encola_el_aviso() {
         "se sella con el reloj del núcleo, no con el de la base: {hora}"
     );
     assert_eq!(usuario, Some(2), "la salida la firma quien la registra");
-    assert_eq!(escenario.avisos_de_cierre(), 1);
 }
 
 #[test]
@@ -211,11 +200,6 @@ fn una_segunda_salida_falla_y_no_pisa_la_primera() {
         primera,
         "la hora y el operador de la primera salida no se tocan"
     );
-    assert_eq!(
-        escenario.avisos_de_cierre(),
-        1,
-        "la segunda salida no encola otro aviso"
-    );
 }
 
 #[test]
@@ -228,7 +212,6 @@ fn la_salida_de_un_ingreso_que_no_existe_falla_sin_escribir() {
         resultado,
         Err(RegistroIngresoServiceError::RegistroNoActivo)
     ));
-    assert_eq!(escenario.avisos_de_cierre(), 0);
 }
 
 #[test]
@@ -272,7 +255,6 @@ fn con_el_reloj_retrocedido_no_se_escribe_nada_y_el_gafete_sigue_ocupado() {
         Err(RegistroIngresoServiceError::RelojRetrocedido)
     ));
     assert_eq!(escenario.salida_de(id), (None, None));
-    assert_eq!(escenario.avisos_de_cierre(), 0);
 
     // Y el gafete 25 sigue en manos del primero.
     escenario.reloj.establecer(instante(14, 30));
@@ -297,7 +279,6 @@ fn un_operador_inactivo_no_cierra_nada_ni_libera_el_gafete() {
         Err(RegistroIngresoServiceError::OperadorNoAutorizado)
     ));
     assert_eq!(escenario.salida_de(id), (None, None));
-    assert_eq!(escenario.avisos_de_cierre(), 0);
     assert!(matches!(
         escenario
             .core
@@ -329,7 +310,6 @@ fn una_salida_rechazada_no_impide_la_siguiente_y_cada_una_se_confirma_sola() {
         .expect("un fallo anterior no deja la conexión en una transacción abierta");
 
     assert!(escenario.salida_de(primero).0.is_some());
-    assert_eq!(escenario.avisos_de_cierre(), 1);
 }
 
 // ---- Lote: `registrar_salidas` ----
@@ -362,7 +342,6 @@ fn el_lote_cierra_todas_con_la_misma_hora_y_el_mismo_operador() {
         assert!(hora.unwrap().starts_with("2026-10-17T16:00:00"));
         assert_eq!(usuario, Some(2));
     }
-    assert_eq!(escenario.avisos_de_cierre(), 3, "un aviso por salida");
 }
 
 #[test]
@@ -408,7 +387,6 @@ fn una_rechazada_no_frena_a_las_demas_y_trae_su_mensaje() {
         (None, None),
         "el que no iba en el lote sigue adentro"
     );
-    assert_eq!(escenario.avisos_de_cierre(), 2);
 }
 
 #[test]
@@ -431,11 +409,6 @@ fn en_el_lote_un_ingreso_ya_cerrado_se_rechaza_sin_pisar_su_salida() {
     assert_eq!(resultado.cerrados, [segundo]);
     assert_eq!(resultado.rechazados[0].id, primero);
     assert_eq!(escenario.salida_de(primero), original);
-    assert_eq!(
-        escenario.avisos_de_cierre(),
-        2,
-        "la del primero y la del segundo"
-    );
 }
 
 #[test]
@@ -451,7 +424,6 @@ fn en_el_lote_un_id_repetido_cierra_una_vez_y_rechaza_la_repetida() {
 
     assert_eq!(resultado.cerrados, [primero]);
     assert_eq!(resultado.rechazados.len(), 1);
-    assert_eq!(escenario.avisos_de_cierre(), 1);
 }
 
 #[test]
@@ -469,7 +441,6 @@ fn el_lote_con_el_reloj_retrocedido_no_cierra_ninguna() {
     for id in ids {
         assert_eq!(escenario.salida_de(id), (None, None));
     }
-    assert_eq!(escenario.avisos_de_cierre(), 0);
 }
 
 #[test]
@@ -487,7 +458,6 @@ fn el_lote_con_un_operador_inactivo_no_cierra_ninguna() {
     for id in ids {
         assert_eq!(escenario.salida_de(id), (None, None));
     }
-    assert_eq!(escenario.avisos_de_cierre(), 0);
 }
 
 #[test]
@@ -499,7 +469,6 @@ fn un_lote_vacio_no_cierra_nada_y_no_falla() {
 
     assert!(resultado.cerrados.is_empty());
     assert!(resultado.rechazados.is_empty());
-    assert_eq!(escenario.avisos_de_cierre(), 0);
 }
 
 #[test]
@@ -522,5 +491,4 @@ fn el_lote_da_lo_mismo_que_cerrar_una_por_una() {
     for (lote, una) in ids_lote.into_iter().zip(ids_una) {
         assert_eq!(en_lote.salida_de(lote), una_por_una.salida_de(una));
     }
-    assert_eq!(en_lote.avisos_de_cierre(), una_por_una.avisos_de_cierre());
 }

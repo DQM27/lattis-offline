@@ -195,8 +195,8 @@ export default function Activos({
   // 2026-09-23) -- ni queda escondida en la barra de estado.
   const tablaRef = useRef<TablaHandle<ActivoUnificado>>(null);
 
-  // La selección NO se borra al recargar: cada sincronización o aviso en vivo
-  // recarga, y antes desmarcaba las casillas a mitad de una salida masiva. AG
+  // La selección NO se borra al recargar: cualquier cambio registrado en otra
+  // pantalla recarga, y antes desmarcaba las casillas a mitad de una salida masiva. AG
   // Grid ya saca de la selección las filas que desaparecen (y avisa por
   // `onSeleccionCambia`), así que sólo quedan marcadas las que siguen adentro.
   // `cargando` sólo vale para la PRIMERA carga (la tabla no muestra "Cargando…"
@@ -245,8 +245,7 @@ export default function Activos({
   async function confirmarSalidasSeleccionadas() {
     setProcesando(true);
     try {
-      // Un solo pedido al núcleo para todos los contratistas (locales y del
-      // otro dispositivo) y un solo aviso de sincronización; lo que no se
+      // Un solo pedido al núcleo para todos los contratistas; lo que no se
       // pudo cerrar vuelve con su motivo y no frena al resto.
       const { rechazados } = await cerrarActivos(seleccionadas);
       setConfirmarSalidaMasiva(false);

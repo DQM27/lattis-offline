@@ -7,7 +7,7 @@
 version: 2
 
 updates:
-  # Crate raiz (nucleo de dominio, compartido por desktop y mobile)
+  # Crate raiz (nucleo de dominio del escritorio)
   - package-ecosystem: cargo
     directory: /
     # Sin esto Dependabot rebasea todos sus PR abiertos cada vez que `main` cambia, y
@@ -18,7 +18,7 @@ updates:
     open-pull-requests-limit: 5
     ignore:
       # p256 0.14 (ecdsa 0.17) cambia la API y pide otro rand_core: se migra
-      # junto con mobile/rust-core, que usa la misma versión.
+      # a mano, revisando la firma del dispositivo.
       - dependency-name: p256
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
@@ -52,24 +52,6 @@ updates:
         patterns:
           - "*"
 
-  - package-ecosystem: cargo
-    directory: /mobile/rust-core
-    # Sin esto Dependabot rebasea todos sus PR abiertos cada vez que `main` cambia, y
-    # cada rebase manda un correo.
-    rebase-strategy: disabled
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
-    ignore:
-      # p256 0.14 (ecdsa 0.17) cambia la API y pide otro rand_core: no
-      # compila firmante.rs. Se migra junto con el núcleo.
-      - dependency-name: p256
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-    groups:
-      cargo-mobile:
-        patterns:
-          - "*"
-
   - package-ecosystem: npm
     directory: /desktop
     # Sin esto Dependabot rebasea todos sus PR abiertos cada vez que `main` cambia, y
@@ -96,50 +78,6 @@ updates:
         update-types: ["version-update:semver-major"]
     groups:
       npm-desktop:
-        patterns:
-          - "*"
-
-  - package-ecosystem: npm
-    directory: /web
-    # Sin esto Dependabot rebasea todos sus PR abiertos cada vez que `main` cambia, y
-    # cada rebase manda un correo.
-    rebase-strategy: disabled
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
-    ignore:
-      # eslint-plugin-react aún no soporta eslint 10 (ERESOLVE en npm ci).
-      - dependency-name: eslint
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@eslint/js"
-        update-types: ["version-update:semver-major"]
-      # typescript-eslint aún no soporta TypeScript 7 (ERESOLVE en npm ci).
-      - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
-    groups:
-      npm-web:
-        patterns:
-          - "*"
-
-  - package-ecosystem: npm
-    directory: /web-visitas
-    # Sin esto Dependabot rebasea todos sus PR abiertos cada vez que `main` cambia, y
-    # cada rebase manda un correo.
-    rebase-strategy: disabled
-    schedule:
-      interval: monthly
-    open-pull-requests-limit: 5
-    ignore:
-      # eslint-plugin-react aún no soporta eslint 10 (ERESOLVE en npm ci).
-      - dependency-name: eslint
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@eslint/js"
-        update-types: ["version-update:semver-major"]
-      # typescript-eslint aún no soporta TypeScript 7 (ERESOLVE en npm ci).
-      - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
-    groups:
-      npm-web-visitas:
         patterns:
           - "*"
 

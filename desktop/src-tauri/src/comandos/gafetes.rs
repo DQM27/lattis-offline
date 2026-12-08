@@ -87,7 +87,6 @@ pub fn crear_gafetes_rango(
 #[serde(tag = "tipo", content = "id", rename_all = "snake_case")]
 pub enum ResponsableGafeteEntrada {
     Contratista(i64),
-    Visita(i64),
     ProvisionalKof(i64),
 }
 
@@ -95,7 +94,6 @@ impl From<ResponsableGafeteEntrada> for PortadorGafete {
     fn from(responsable: ResponsableGafeteEntrada) -> Self {
         match responsable {
             ResponsableGafeteEntrada::Contratista(id) => Self::Contratista(id),
-            ResponsableGafeteEntrada::Visita(id) => Self::Visita(id),
             ResponsableGafeteEntrada::ProvisionalKof(id) => Self::ProvisionalKof(id),
         }
     }

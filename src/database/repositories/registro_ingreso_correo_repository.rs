@@ -2,12 +2,11 @@
 //! al módulo de Visitas) -- mismo armazón que
 //! `RegistroIngresoProveedorRepository`: snapshot puro de cédula/nombre, con
 //! `motivo` en vez de empresa. Sincroniza a la nube con `'ingreso_correo'` en
-//! `cola_salida` (`MIGRACION_55`), ciclo abrir/cerrar.
+//! ciclo abrir/cerrar.
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Row, named_params, params};
 
-use crate::database::cola_salida;
 use crate::database::error::DatabaseError;
 use crate::database::identificador::generar_uuid_v4;
 use crate::models::registro_ingreso_correo::{
@@ -155,9 +154,7 @@ impl RegistroIngresoCorreoRepository for SqliteRegistroIngresoCorreoRepository<'
             return Err(DatabaseError::Sqlite(rusqlite::Error::QueryReturnedNoRows));
         }
 
-        // Capturado antes de encolar: `encolar` hace su propio INSERT.
         let id = self.connection.last_insert_rowid();
-        cola_salida::encolar(self.connection, "ingreso_correo", &uuid, "crear")?;
         Ok(id)
     }
 
@@ -191,9 +188,6 @@ impl RegistroIngresoCorreoRepository for SqliteRegistroIngresoCorreoRepository<'
             "SELECT EXISTS(
                  SELECT 1 FROM registro_ingresos_correo
                  WHERE gafete_numero = ?1 AND fecha_hora_salida IS NULL
-             ) OR EXISTS(
-                 SELECT 1 FROM movimientos_visita
-                 WHERE gafete_numero = ?1 AND fecha_hora_salida IS NULL
              )",
             params![gafete_numero],
             |row| row.get(0),
@@ -222,12 +216,6 @@ impl RegistroIngresoCorreoRepository for SqliteRegistroIngresoCorreoRepository<'
             return Err(DatabaseError::RegistroCorreoNoActivo);
         }
 
-        let uuid: String = self.connection.query_row(
-            "SELECT uuid FROM registro_ingresos_correo WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        cola_salida::encolar(self.connection, "ingreso_correo", &uuid, "cerrar")?;
         Ok(())
     }
 
@@ -288,44 +276,6 @@ mod tests {
             fecha_hora_ingreso: Utc.with_ymd_and_hms(2026, 10, 3, 14, 0, 0).unwrap(),
             usuario_ingreso_id: 1,
         }
-    }
-
-    #[test]
-    fn crear_encola_y_salida_cierra_y_encola() {
-        let connection = conexion();
-        let repositorio = SqliteRegistroIngresoCorreoRepository::new(&connection);
-
-        let id = repositorio.crear(&nuevo("111111111", 5)).unwrap();
-        assert!(
-            repositorio
-                .buscar_ingreso_activo("111111111")
-                .unwrap()
-                .is_some()
-        );
-        assert!(repositorio.gafete_de_visita_en_uso(5).unwrap());
-        assert_eq!(repositorio.listar_activos().unwrap().len(), 1);
-
-        let salida = Utc.with_ymd_and_hms(2026, 10, 3, 15, 0, 0).unwrap();
-        repositorio.registrar_salida(id, salida, 1).unwrap();
-        let registro = repositorio.buscar_por_id(id).unwrap().unwrap();
-        assert_eq!(registro.salida.unwrap().fecha_hora, salida);
-        assert!(!repositorio.gafete_de_visita_en_uso(5).unwrap());
-        assert!(repositorio.listar_activos().unwrap().is_empty());
-        assert!(matches!(
-            repositorio.registrar_salida(id, salida, 1),
-            Err(DatabaseError::RegistroCorreoNoActivo)
-        ));
-
-        let operaciones: Vec<String> = connection
-            .prepare(
-                "SELECT operacion FROM cola_salida WHERE entidad = 'ingreso_correo' ORDER BY id",
-            )
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert_eq!(operaciones, ["crear", "cerrar"]);
     }
 
     #[test]

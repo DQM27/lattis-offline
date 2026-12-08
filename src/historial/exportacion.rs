@@ -7,14 +7,8 @@ use crate::{
     tiempo::a_costa_rica,
 };
 
-/// Un movimiento tal como lo escribe la exportación (Excel/PDF), venga de
-/// `registro_ingresos` (este dispositivo) o de `historial_sitio` (otro
-/// dispositivo del sitio, ver `MIGRACION_25`). Existe porque una fila
-/// remota puede traer `NULL` en campos que localmente son obligatorios
-/// (filas sincronizadas antes de que la nube cargara esas columnas) --
-/// antes la exportación sólo aceptaba `MovimientoIngresoResumen` y por eso
-/// dejaba afuera todo lo remoto. Un campo `None` se muestra como "—", nunca
-/// se inventa un valor.
+/// Un movimiento tal como lo escribe la exportación (Excel/PDF). Un campo
+/// `None` se muestra como "—", nunca se inventa un valor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovimientoExportable {
     pub uuid: String,

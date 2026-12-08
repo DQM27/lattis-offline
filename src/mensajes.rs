@@ -12,16 +12,14 @@
 //! duplicada, sesión no autorizada) no es un fallo, es el flujo esperado, y
 //! loguear cada uno sería puro ruido.
 
-use crate::domain::cita::MotivoDenegacionVisita;
 use crate::domain::resultado_acceso::MotivoDenegacion;
 use crate::models::gafete::EstadoGafete;
 use crate::models::via_ingreso::ViaIngreso;
 use crate::services::error::{
-    AutenticacionError, CitaServiceError, ContratistaServiceError, EmpresaProveedorServiceError,
-    EmpresaServiceError, EncargadoRutaServiceError, GafeteProvisionalServiceError,
-    GafeteServiceError, IngresoCorreoServiceError, IngresoProveedorServiceError,
-    RegistroIngresoServiceError, RutaCatalogoServiceError, RutaServiceError, UsuarioServiceError,
-    VehiculoRutaServiceError,
+    AutenticacionError, ContratistaServiceError, EmpresaProveedorServiceError, EmpresaServiceError,
+    EncargadoRutaServiceError, GafeteProvisionalServiceError, GafeteServiceError,
+    IngresoCorreoServiceError, IngresoProveedorServiceError, RegistroIngresoServiceError,
+    UsuarioServiceError,
 };
 
 /// `HashInvalido` va junto con `Database` a propósito: ambos son fallos de
@@ -144,7 +142,6 @@ pub fn mensaje_gafete(error: GafeteServiceError) -> String {
         GafeteServiceError::GafeteNoEncontrado => "Gafete no encontrado".into(),
         GafeteServiceError::RangoInvalido => "El rango de números no es válido".into(),
         GafeteServiceError::ContratistaNoEncontrado => "Contratista no encontrado".into(),
-        GafeteServiceError::VisitaNoEncontrada => "Visitante no encontrado".into(),
         GafeteServiceError::EncargadoRutaNoEncontrado => "Personal KOF no encontrado".into(),
         GafeteServiceError::EstadoInvalido => {
             "El gafete cambió de estado: cierre y vuelva a abrirlo".into()
@@ -213,76 +210,6 @@ pub fn fecha_larga(fecha: chrono::NaiveDate) -> String {
     format!("{dia} {} de {mes}", fecha.day())
 }
 
-/// Hasta cuándo vale una cita que ya vale hoy: "Sólo hoy" o "Hasta el
-/// jueves 8 de octubre". La pantalla lo muestra tal cual.
-pub fn vigencia_cita(fecha_hasta: chrono::NaiveDate, hoy: chrono::NaiveDate) -> String {
-    if fecha_hasta <= hoy {
-        "Sólo hoy".into()
-    } else {
-        format!("Hasta el {}", fecha_larga(fecha_hasta))
-    }
-}
-
-/// La visita existe pero no vale hoy: se dice cuál es y de quién, en vez
-/// de un "no tiene visita" que confunde a la portería.
-fn mensaje_sin_cita_vigente(motivo: MotivoDenegacionVisita, anfitrion: &str) -> String {
-    let de_quien = if anfitrion.trim().is_empty() {
-        String::new()
-    } else {
-        format!(" (anfitrión: {})", anfitrion.trim())
-    };
-    match motivo {
-        MotivoDenegacionVisita::TodaviaNoEmpieza { fecha_desde } => format!(
-            "Tiene una visita agendada para el {}{de_quien}, no para hoy. Si debe entrar hoy, el anfitrión tiene que cambiar la fecha.",
-            fecha_larga(fecha_desde)
-        ),
-        MotivoDenegacionVisita::Vencida { fecha_hasta } => format!(
-            "Su visita venció el {}{de_quien}. Si debe entrar, el anfitrión tiene que agendarla de nuevo.",
-            fecha_larga(fecha_hasta)
-        ),
-        MotivoDenegacionVisita::CitaCancelada => {
-            format!("La visita fue cancelada{de_quien}.")
-        }
-    }
-}
-
-pub fn mensaje_cita(error: CitaServiceError) -> String {
-    use CitaServiceError::{
-        AccesoNegado, GafeteNoDisponible, GafeteNoRegistrado, GafeteOcupado, MovimientoNoActivo,
-        OperadorNoAutorizado, PlacaInvalida, PlacaRequerida, RelojRetrocedido,
-        SalidaAnteriorAEntrada, SinCitaRegistrada, SinCitaVigente, VisitanteYaEnSitio,
-    };
-
-    match error {
-        AccesoNegado => MENSAJE_ACCESO_NEGADO.into(),
-        SinCitaRegistrada => "No hay ninguna visita agendada para esta cédula".into(),
-        SinCitaVigente { motivo, anfitrion } => mensaje_sin_cita_vigente(motivo, &anfitrion),
-        VisitanteYaEnSitio { nombre } => {
-            format!(
-                "{nombre} ya tiene un ingreso activo — registre la salida antes de volver a entrar"
-            )
-        }
-        PlacaRequerida => "Escriba la placa del vehículo".into(),
-        PlacaInvalida => "La placa no es válida: use hasta 20 letras y números".into(),
-        GafeteOcupado => GAFETE_OCUPADO.into(),
-        GafeteNoRegistrado => GAFETE_NO_REGISTRADO.into(),
-        GafeteNoDisponible(EstadoGafete::Perdido) => GAFETE_PERDIDO.into(),
-        GafeteNoDisponible(EstadoGafete::Disponible) => {
-            unreachable!("GafeteNoDisponible nunca se genera con estado Disponible")
-        }
-        MovimientoNoActivo => "El movimiento ya no está activo".into(),
-        SalidaAnteriorAEntrada => "La salida no puede ser anterior a la entrada".into(),
-        RelojRetrocedido => "Revise la fecha y hora del equipo antes de continuar".into(),
-        OperadorNoAutorizado => {
-            "La sesión que registra el movimiento no existe o está inactiva".into()
-        }
-        CitaServiceError::Database(error) => {
-            log::error!("cita: {error}");
-            "No se pudo registrar el movimiento de la visita".into()
-        }
-    }
-}
-
 /// Proveedor o visita cuya cédula tiene el acceso negado como contratista
 /// (el mismo interruptor de siempre, ver
 /// `database::queries::contratistas::cedula_con_acceso_negado`).
@@ -293,11 +220,6 @@ pub const MENSAJE_ACCESO_NEGADO: &str = "Esta persona tiene el acceso denegado."
 const GAFETE_OCUPADO: &str = "Gafete asignado a otra persona";
 const GAFETE_NO_REGISTRADO: &str = "Ese gafete no existe en el catálogo";
 const GAFETE_PERDIDO: &str = "Gafete perdido: no se puede asignar";
-
-#[cfg(feature = "nube")]
-fn gafete_en_otro_equipo(numero: i64) -> String {
-    format!("Gafete {numero} asignado en el otro equipo")
-}
 
 /// Una persona no puede estar adentro por dos vías a la vez (contratista,
 /// proveedor, por correo): el mismo texto para las tres.
@@ -312,16 +234,12 @@ pub fn mensaje_ingreso(error: RegistroIngresoServiceError) -> String {
     use RegistroIngresoServiceError::AdentroPorOtraVia;
     use RegistroIngresoServiceError::{
         AccesoDenegado, ContratistaNoEncontrado, GafeteNoDisponible, GafeteNoRegistrado,
-        GafeteOcupado, IngresoActivo, IngresoActivoEnOtroDispositivo, PlacaNoAplica,
-        PlacaRequerida, RelojRetrocedido,
+        GafeteOcupado, IngresoActivo, PlacaNoAplica, PlacaRequerida, RelojRetrocedido,
     };
 
     match error {
         ContratistaNoEncontrado => "El contratista ya no existe".into(),
         IngresoActivo => "El contratista ya tiene un ingreso activo".into(),
-        IngresoActivoEnOtroDispositivo => {
-            "El contratista ya tiene un ingreso activo en el otro dispositivo del sitio".into()
-        }
         AdentroPorOtraVia(via) => mensaje_adentro_por_otra_via(via),
         PlacaRequerida => "La placa es obligatoria cuando el ingreso es en vehículo".into(),
         PlacaNoAplica => "No se puede indicar placa cuando el ingreso es a pie".into(),
@@ -393,17 +311,7 @@ pub fn mensaje_bloqueo_ingreso(
 
     match bloqueo {
         BloqueoIngreso::IngresoActivo => "El contratista ya tiene un ingreso activo.".into(),
-        BloqueoIngreso::IngresoActivoEnOtroDispositivo => {
-            "El contratista ya tiene un ingreso activo en el otro dispositivo del sitio.".into()
-        }
-        BloqueoIngreso::SinVerificarEnLaNube => {
-            "La nube rechazó la verificación de si el contratista ya tiene un ingreso activo. \
-             Intente de nuevo; si se repite, avise a un administrador para revisar este equipo."
-                .into()
-        }
-        BloqueoIngreso::ActivoEnOtroSitio { sitio } => {
-            format!("El contratista ya tiene un ingreso activo en {sitio}.")
-        }
+        BloqueoIngreso::AdentroPorOtraVia { via } => mensaje_adentro_por_otra_via(*via),
         BloqueoIngreso::AccesoDenegado { motivo } => match motivo {
             MotivoDenegacion::SinAcceso => "Acceso denegado · no tiene acceso autorizado".into(),
             MotivoDenegacion::PraindVencido => "Acceso denegado · PRAIND vencido".into(),
@@ -417,18 +325,6 @@ pub fn mensaje_bloqueo_ingreso(
     }
 }
 
-pub fn mensaje_vehiculo_ruta(error: VehiculoRutaServiceError) -> String {
-    match error {
-        VehiculoRutaServiceError::OperacionNoAutorizada => {
-            "Su sesión no está autorizada para esta operación".into()
-        }
-        VehiculoRutaServiceError::Database(error) => {
-            log::error!("vehículo de ruta: {error}");
-            "No se pudo guardar el vehículo".into()
-        }
-    }
-}
-
 pub fn mensaje_encargado_ruta(error: EncargadoRutaServiceError) -> String {
     match error {
         EncargadoRutaServiceError::OperacionNoAutorizada => {
@@ -437,59 +333,6 @@ pub fn mensaje_encargado_ruta(error: EncargadoRutaServiceError) -> String {
         EncargadoRutaServiceError::Database(error) => {
             log::error!("encargado de ruta: {error}");
             "No se pudo guardar el Personal KOF".into()
-        }
-    }
-}
-
-pub fn mensaje_ruta(error: RutaServiceError) -> String {
-    use RutaServiceError::{
-        DocumentoRequiereAutorizacion, DocumentoYaRegistrado, EncargadoVacio, NumeroDocumentoVacio,
-        OperadorNoAutorizado, PlacaVacia, RelojRetrocedido, RetornoAnteriorASalida, RutaInactiva,
-        RutaNoEncontrada, SalidaNoActiva, VehiculoYaEnRuta,
-    };
-
-    match error {
-        PlacaVacia => "La placa del vehículo es obligatoria".into(),
-        EncargadoVacio => "El nombre del encargado es obligatorio".into(),
-        NumeroDocumentoVacio => "El número de documento es obligatorio".into(),
-        VehiculoYaEnRuta => "Este vehículo ya tiene una salida de ruta activa".into(),
-        DocumentoYaRegistrado => {
-            "Ya existe una salida registrada con ese número de documento".into()
-        }
-        DocumentoRequiereAutorizacion => {
-            "El documento no es de hoy -- confirme que cuenta con el correo de autorización".into()
-        }
-        RutaNoEncontrada => "El número de ruta no existe en el catálogo".into(),
-        RutaInactiva => "El número de ruta está dado de baja".into(),
-        SalidaNoActiva => "La salida de ruta ya no está activa".into(),
-        RetornoAnteriorASalida => "El retorno no puede ser anterior a la salida".into(),
-        RelojRetrocedido => "Revise la fecha y hora del equipo antes de continuar".into(),
-        OperadorNoAutorizado => {
-            "La sesión que registra el movimiento no existe o está inactiva".into()
-        }
-        RutaServiceError::Database(error) => {
-            log::error!("ruta: {error}");
-            "No se pudo registrar el movimiento de la ruta".into()
-        }
-    }
-}
-
-pub fn mensaje_ruta_catalogo(error: RutaCatalogoServiceError) -> String {
-    use RutaCatalogoServiceError::{
-        NumeroDuplicado, NumeroInvalido, OperacionNoAutorizada, RangoInvalido, RutaConSalidaActiva,
-        RutaNoEncontrada,
-    };
-
-    match error {
-        NumeroInvalido => "El número de ruta debe ser mayor a cero".into(),
-        NumeroDuplicado => "Ya existe una ruta con ese número".into(),
-        RangoInvalido => "El rango de números no es válido".into(),
-        RutaNoEncontrada => "La ruta ya no existe".into(),
-        RutaConSalidaActiva => "La ruta tiene una salida activa en este momento".into(),
-        OperacionNoAutorizada => "Su sesión no está autorizada para esta operación".into(),
-        RutaCatalogoServiceError::Database(error) => {
-            log::error!("catálogo de rutas: {error}");
-            "No se pudo guardar la ruta".into()
         }
     }
 }
@@ -609,255 +452,13 @@ pub fn mensaje_ingreso_correo(error: IngresoCorreoServiceError) -> String {
     }
 }
 
-#[cfg(feature = "nube")]
-pub fn mensaje_ingreso_verificado(error: crate::application::IngresoVerificadoError) -> String {
-    use crate::application::IngresoVerificadoError;
+/// Ver [`crate::application::AppCore::registrar_ingreso_con_reglas`].
+pub fn mensaje_registro_ingreso(error: crate::application::IngresoError) -> String {
+    use crate::application::IngresoError;
 
     match error {
-        IngresoVerificadoError::Servicio(error) => mensaje_ingreso(error),
-        IngresoVerificadoError::Bloqueado(bloqueo) => mensaje_bloqueo_ingreso(&bloqueo),
-        IngresoVerificadoError::GafeteOcupadoEnSitio { numero } => gafete_en_otro_equipo(numero),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_ingreso_proveedor_verificado(
-    error: crate::application::IngresoProveedorVerificadoError,
-) -> String {
-    use crate::application::IngresoProveedorVerificadoError;
-
-    match error {
-        IngresoProveedorVerificadoError::Servicio(error) => mensaje_ingreso_proveedor(error),
-        IngresoProveedorVerificadoError::ActivoEnOtroSitio { sitio } => {
-            format!("Esta cédula ya tiene un ingreso de proveedor activo en {sitio}")
-        }
-        IngresoProveedorVerificadoError::GafeteOcupadoEnSitio { numero } => {
-            gafete_en_otro_equipo(numero)
-        }
-        IngresoProveedorVerificadoError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_ingreso_correo_verificado(
-    error: crate::application::IngresoCorreoVerificadoError,
-) -> String {
-    use crate::application::IngresoCorreoVerificadoError;
-
-    match error {
-        IngresoCorreoVerificadoError::Servicio(error) => mensaje_ingreso_correo(error),
-        IngresoCorreoVerificadoError::ActivoEnOtroSitio { sitio } => {
-            format!("Esta persona ya tiene un ingreso por correo activo en {sitio}")
-        }
-        IngresoCorreoVerificadoError::GafeteOcupadoEnSitio { numero } => {
-            gafete_en_otro_equipo(numero)
-        }
-        IngresoCorreoVerificadoError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_entrada_visita_verificada(
-    error: crate::application::EntradaVisitaVerificadaError,
-) -> String {
-    use crate::application::EntradaVisitaVerificadaError;
-
-    match error {
-        EntradaVisitaVerificadaError::Servicio(error) => mensaje_cita(error),
-        EntradaVisitaVerificadaError::ActivoEnOtroSitio { sitio } => {
-            format!("El visitante ya tiene una visita activa en {sitio}")
-        }
-        EntradaVisitaVerificadaError::GafeteOcupadoEnSitio { numero } => {
-            gafete_en_otro_equipo(numero)
-        }
-        EntradaVisitaVerificadaError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_entrega_gafete_provisional_verificada(
-    error: crate::application::EntregaGafeteProvisionalVerificadaError,
-) -> String {
-    use crate::application::EntregaGafeteProvisionalVerificadaError;
-
-    match error {
-        EntregaGafeteProvisionalVerificadaError::Servicio(error) => {
-            mensaje_gafete_provisional(error)
-        }
-        EntregaGafeteProvisionalVerificadaError::GafeteOcupadoEnSitio { numero } => {
-            format!("Gafete {numero} prestado en el otro equipo")
-        }
-        EntregaGafeteProvisionalVerificadaError::Nube(error) => mensaje_gestion_nube(error),
-    }
-}
-
-/// `RespuestaInesperada` trae el cuerpo crudo de la respuesta del receptor
-/// (puede incluir detalles internos de Postgres/PostgREST) -- nunca pasa a
-/// pantalla, mismo criterio que el resto de este módulo con los errores de
-/// `SQLite`.
-#[cfg(feature = "nube")]
-pub fn mensaje_nube(error: crate::nube::NubeError) -> String {
-    use crate::nube::NubeError;
-
-    match error {
-        NubeError::EquipoRetirado => {
-            "Este dispositivo fue retirado en el panel -- pida a un administrador un código de \
-             reconexión"
-                .into()
-        }
-        // No es un retiro (ver `NubeError::CredencialesInvalidas`): no se
-        // ofrece reconectar, se avisa a quien puede revisarlo.
-        NubeError::CredencialesInvalidas => {
-            "La nube no reconoce la clave de este dispositivo -- avise a un administrador".into()
-        }
-        NubeError::VersionDesactualizada => {
-            "Esta versión de la app ya no es compatible -- actualice la app para seguir sincronizando"
-                .into()
-        }
-        NubeError::CodigoVinculacionInvalido => {
-            "El código no es válido o ya venció -- pida uno nuevo en el panel".into()
-        }
-        NubeError::ClaveEnUso => {
-            "La clave de este equipo ya está vinculada a otro dispositivo -- pida ayuda a un \
-             administrador"
-                .into()
-        }
-        NubeError::SinCredencial => "Este dispositivo todavía no está vinculado a la nube".into(),
-        NubeError::Firmante(error) => {
-            log::error!("nube: {error}");
-            "No se pudo usar la clave de este dispositivo".into()
-        }
-        NubeError::Red(error) => {
-            log::warn!("nube: {error}");
-            "No se pudo conectar con la nube, intente de nuevo".into()
-        }
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_sincronizacion(error: crate::nube::SincronizacionError) -> String {
-    use crate::nube::SincronizacionError;
-
-    match error {
-        SincronizacionError::BaseLocal(error) => {
-            log::error!("sincronización: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
-        SincronizacionError::Red(error) => mensaje_nube(error),
-        SincronizacionError::RespuestaInesperada { status, cuerpo } => {
-            log::error!("sincronización: respuesta inesperada del receptor ({status}): {cuerpo}");
-            "El receptor rechazó el pedido, intente de nuevo más tarde".into()
-        }
-        SincronizacionError::FechaInvalida(error) => {
-            log::error!("sincronización: fecha inválida del receptor: {error}");
-            "El receptor mandó una fecha que no se pudo interpretar, intente de nuevo más tarde"
-                .into()
-        }
-        SincronizacionError::BasePorDescartar => {
-            "Este equipo se está cambiando de unidad: reinicie la app para terminar".into()
-        }
-    }
-}
-
-/// Traduce un cierre remoto en lote a lo que muestran las interfaces: cada
-/// grupo que falló lleva el mensaje de su error (el mismo para todos los de
-/// ese grupo), y lo que no tenía forma de uuid, el mensaje genérico de una
-/// salida que no se pudo registrar. Los rechazados salen en el orden en que
-/// se informaron: primero los inválidos, luego cada grupo fallido.
-#[cfg(feature = "nube")]
-pub fn mensaje_cierres_remotos(
-    resultado: crate::nube::ResultadoCierresRemotos,
-) -> crate::nube::ResumenCierresRemotos {
-    use crate::nube::{CierreRemotoRechazado, ResumenCierresRemotos};
-
-    let mut rechazados: Vec<CierreRemotoRechazado> = resultado
-        .invalidos
-        .into_iter()
-        .map(|uuid| CierreRemotoRechazado {
-            uuid,
-            mensaje: "No se pudo registrar la salida".into(),
-        })
-        .collect();
-    for fallo in resultado.fallidos {
-        let mensaje = mensaje_sincronizacion(fallo.error);
-        rechazados.extend(fallo.uuids.into_iter().map(|uuid| CierreRemotoRechazado {
-            uuid,
-            mensaje: mensaje.clone(),
-        }));
-    }
-    ResumenCierresRemotos {
-        cerrados: resultado.cerrados,
-        rechazados,
-    }
-}
-
-/// Todos los `uuids` rechazados con el mismo `mensaje`: para cuando ni
-/// siquiera se pudo intentar el cierre (sin sesión de nube, sin conexión
-/// local).
-#[cfg(feature = "nube")]
-pub fn rechazar_cierres_remotos(
-    uuids: &[String],
-    mensaje: &str,
-) -> crate::nube::ResumenCierresRemotos {
-    use crate::nube::{CierreRemotoRechazado, ResumenCierresRemotos};
-
-    ResumenCierresRemotos {
-        cerrados: Vec::new(),
-        rechazados: uuids
-            .iter()
-            .map(|uuid| CierreRemotoRechazado {
-                uuid: uuid.clone(),
-                mensaje: mensaje.to_owned(),
-            })
-            .collect(),
-    }
-}
-
-#[cfg(feature = "nube")]
-pub fn mensaje_gestion_nube(error: crate::application::GestionNubeError) -> String {
-    use crate::application::GestionNubeError;
-
-    match error {
-        GestionNubeError::OperacionNoAutorizada => {
-            "Sólo una sesión ROOT activa puede gestionar la nube".into()
-        }
-        GestionNubeError::UsoNoAutorizado => {
-            "Su sesión no está autorizada para usar la nube".into()
-        }
-        GestionNubeError::Sqlite(error) => {
-            log::error!("gestión de nube: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
-        GestionNubeError::Usuario(error) => {
-            log::error!("gestión de nube: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
-        GestionNubeError::Autenticacion(error) => mensaje_nube(error),
-        GestionNubeError::Sincronizacion(error) => mensaje_sincronizacion(error),
-        GestionNubeError::YaConfigurado => {
-            "Este dispositivo ya tiene usuarios locales -- no hace falta el arranque inicial".into()
-        }
-    }
-}
-
-/// Reconexión de un equipo retirado (ver `application::reconexion`).
-#[cfg(feature = "nube")]
-pub fn mensaje_reconexion(error: crate::application::ReconexionError) -> String {
-    use crate::application::ReconexionError;
-    use crate::nube::NubeError;
-
-    match error {
-        ReconexionError::NoRetirado => {
-            "Este equipo no está retirado: no hace falta reconectarlo".into()
-        }
-        ReconexionError::Nube(NubeError::CodigoVinculacionInvalido) => {
-            "El código de reconexión no es válido o ya venció -- pida uno nuevo en el panel".into()
-        }
-        ReconexionError::Nube(error) => mensaje_nube(error),
-        ReconexionError::Base(error) => {
-            log::error!("reconexión: {error}");
-            "No se pudo leer la base de datos local".into()
-        }
+        IngresoError::Servicio(error) => mensaje_ingreso(error),
+        IngresoError::Bloqueado(bloqueo) => mensaje_bloqueo_ingreso(&bloqueo),
     }
 }
 
@@ -890,8 +491,6 @@ pub const MENSAJE_ERROR_INESPERADO: &str =
 /// le sirve saber (qué hacer) se decide acá, no en la interfaz.
 pub fn mensaje_generico<E: std::fmt::Display>(error: E) -> String {
     log::error!("{error}");
-    #[cfg(feature = "nube")]
-    crate::errores::reportar_inesperado(&error);
     MENSAJE_ERROR_INESPERADO.into()
 }
 
@@ -908,25 +507,6 @@ pub fn mensaje_archivo<E: std::fmt::Display>(error: E) -> String {
 pub fn mensaje_tarea_interrumpida<E: std::fmt::Display>(contexto: &str, error: E) -> String {
     log::error!("{contexto}: {error}");
     format!("{contexto}, intente de nuevo")
-}
-
-/// El inicio de sesión contra Supabase Auth. `Red` trae el texto crudo de la
-/// librería HTTP: va al registro técnico y a pantalla sólo la causa en claro.
-#[cfg(feature = "nube")]
-pub fn mensaje_auth_supabase(error: crate::nube::AuthSupabaseError) -> String {
-    use crate::nube::AuthSupabaseError;
-
-    match error {
-        AuthSupabaseError::CredencialesInvalidas => "Cédula o contraseña incorrecta".into(),
-        AuthSupabaseError::Red(detalle) => {
-            log::warn!("auth supabase: {detalle}");
-            "No se pudo conectar con el servidor, revise la conexión a internet".into()
-        }
-        AuthSupabaseError::RespuestaInvalida => {
-            "El servidor devolvió una respuesta inesperada, intente de nuevo".into()
-        }
-        AuthSupabaseError::TokenInvalido => "La sesión no es válida o venció".into(),
-    }
 }
 
 /// Cómo se ve una línea de la revisión del gafete PRAIND.
@@ -1151,42 +731,6 @@ mod tests {
     }
 
     #[test]
-    fn la_vigencia_dice_solo_hoy_o_hasta_que_dia() {
-        let dia = |t: &str| t.parse::<chrono::NaiveDate>().unwrap();
-        let hoy = dia("2026-10-05");
-        assert_eq!(super::vigencia_cita(hoy, hoy), "Sólo hoy");
-        assert_eq!(
-            super::vigencia_cita(dia("2026-10-08"), hoy),
-            "Hasta el jueves 8 de octubre"
-        );
-    }
-
-    #[test]
-    fn una_visita_de_otro_dia_dice_para_cuando_es_y_de_quien() {
-        use crate::domain::cita::MotivoDenegacionVisita;
-        use crate::services::error::CitaServiceError;
-
-        let dia = |t: &str| t.parse::<chrono::NaiveDate>().unwrap();
-        let mensaje = super::mensaje_cita(CitaServiceError::SinCitaVigente {
-            motivo: MotivoDenegacionVisita::TodaviaNoEmpieza {
-                fecha_desde: dia("2026-10-06"),
-            },
-            anfitrion: "Daniel Quintana".into(),
-        });
-        assert_eq!(
-            mensaje,
-            "Tiene una visita agendada para el martes 6 de octubre (anfitrión: Daniel Quintana), no para hoy. Si debe entrar hoy, el anfitrión tiene que cambiar la fecha."
-        );
-        let vencida = super::mensaje_cita(CitaServiceError::SinCitaVigente {
-            motivo: MotivoDenegacionVisita::Vencida {
-                fecha_hasta: dia("2026-10-04"),
-            },
-            anfitrion: String::new(),
-        });
-        assert!(vencida.starts_with("Su visita venció el domingo 4 de octubre."));
-    }
-
-    #[test]
     fn mensaje_vencimiento_praind_cuenta_dias() {
         let hoy = chrono::NaiveDate::from_ymd_opt(2026, 9, 12).unwrap();
         let en = |d| chrono::NaiveDate::from_ymd_opt(2026, 9, d).unwrap();
@@ -1274,90 +818,15 @@ mod tests {
     }
 
     #[test]
-    fn los_errores_tecnicos_de_rutas_no_exponen_detalles() {
-        let vehiculo = VehiculoRutaServiceError::Database(DatabaseError::FechaCorrupta(
-            "detalle interno".into(),
-        ));
+    fn los_errores_tecnicos_de_personal_kof_no_exponen_detalles() {
         let encargado = EncargadoRutaServiceError::Database(DatabaseError::FechaCorrupta(
             "detalle interno".into(),
         ));
 
         assert_eq!(
-            mensaje_vehiculo_ruta(vehiculo),
-            "No se pudo guardar el vehículo"
-        );
-        assert_eq!(
             mensaje_encargado_ruta(encargado),
             "No se pudo guardar el Personal KOF"
         );
-    }
-
-    #[test]
-    fn los_mensajes_de_ruta_conservan_su_motivo() {
-        assert_eq!(
-            mensaje_ruta(RutaServiceError::VehiculoYaEnRuta),
-            "Este vehículo ya tiene una salida de ruta activa"
-        );
-        assert_eq!(
-            mensaje_ruta(RutaServiceError::RelojRetrocedido),
-            "Revise la fecha y hora del equipo antes de continuar"
-        );
-        assert_eq!(
-            mensaje_ruta(RutaServiceError::OperadorNoAutorizado),
-            "La sesión que registra el movimiento no existe o está inactiva"
-        );
-    }
-
-    #[cfg(feature = "nube")]
-    #[test]
-    fn los_cierres_remotos_rechazados_llevan_su_motivo_y_los_cerrados_pasan_tal_cual() {
-        use crate::nube::{
-            CierreRemotoRechazado, FalloCierresRemotos, ResultadoCierresRemotos,
-            SincronizacionError,
-        };
-
-        let resumen = mensaje_cierres_remotos(ResultadoCierresRemotos {
-            cerrados: vec!["a".into(), "b".into()],
-            invalidos: vec!["no-es-uuid".into()],
-            fallidos: vec![FalloCierresRemotos {
-                uuids: vec!["c".into(), "d".into()],
-                error: SincronizacionError::RespuestaInesperada {
-                    status: 500,
-                    cuerpo: "boom".into(),
-                },
-            }],
-        });
-
-        assert_eq!(resumen.cerrados, ["a", "b"]);
-        let rechazo = |uuid: &str, mensaje: &str| CierreRemotoRechazado {
-            uuid: uuid.into(),
-            mensaje: mensaje.into(),
-        };
-        let del_receptor = "El receptor rechazó el pedido, intente de nuevo más tarde";
-        assert_eq!(
-            resumen.rechazados,
-            [
-                rechazo("no-es-uuid", "No se pudo registrar la salida"),
-                rechazo("c", del_receptor),
-                rechazo("d", del_receptor),
-            ]
-        );
-    }
-
-    #[cfg(feature = "nube")]
-    #[test]
-    fn rechazar_cierres_remotos_marca_todos_con_el_mismo_mensaje() {
-        let resumen = rechazar_cierres_remotos(&["a".into(), "b".into()], "Sin conexión");
-
-        assert!(resumen.cerrados.is_empty());
-        assert_eq!(resumen.rechazados.len(), 2);
-        assert!(
-            resumen
-                .rechazados
-                .iter()
-                .all(|r| r.mensaje == "Sin conexión")
-        );
-        assert_eq!(resumen.rechazados[1].uuid, "b");
     }
 
     #[test]
@@ -1395,93 +864,6 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "nube")]
-    #[test]
-    fn el_cuerpo_crudo_de_una_respuesta_inesperada_no_llega_a_pantalla() {
-        let error = crate::nube::SincronizacionError::RespuestaInesperada {
-            status: 500,
-            cuerpo: "detalle interno de postgrest".into(),
-        };
-        assert_eq!(
-            mensaje_sincronizacion(error),
-            "El receptor rechazó el pedido, intente de nuevo más tarde"
-        );
-    }
-
-    /// Regresión: `GestionarNube` (exclusivo ROOT) y `UsarNube` (cualquier
-    /// rol) compartían la misma variante de error con un único mensaje
-    /// redactado sólo para el caso ROOT -- confundía a quien depuraba un
-    /// fallo de `UsarNube` haciéndole creer que era una función exclusiva
-    /// de ROOT (ver `application::nube::GestionNubeError`).
-    #[cfg(feature = "nube")]
-    #[test]
-    fn la_autorizacion_de_gestion_y_de_uso_de_la_nube_no_comparten_mensaje() {
-        use crate::application::GestionNubeError;
-
-        assert_eq!(
-            mensaje_gestion_nube(GestionNubeError::OperacionNoAutorizada),
-            "Sólo una sesión ROOT activa puede gestionar la nube"
-        );
-        assert_eq!(
-            mensaje_gestion_nube(GestionNubeError::UsoNoAutorizado),
-            "Su sesión no está autorizada para usar la nube"
-        );
-    }
-
-    /// Mismo criterio que `el_cuerpo_crudo_de_una_respuesta_inesperada_no_llega_a_pantalla`,
-    /// pero a través de la fachada que usa el puente móvil
-    /// (`mobile/rust-core/src/lib.rs`, `From<GestionNubeError> for
-    /// NucleoError`) -- confirma que ese camino tampoco filtra el cuerpo
-    /// crudo de la respuesta del receptor.
-    #[cfg(feature = "nube")]
-    #[test]
-    fn mensaje_gestion_nube_tampoco_filtra_el_cuerpo_crudo_de_sincronizacion() {
-        use crate::application::GestionNubeError;
-
-        let error = GestionNubeError::Sincronizacion(
-            crate::nube::SincronizacionError::RespuestaInesperada {
-                status: 500,
-                cuerpo: "detalle interno de postgrest".into(),
-            },
-        );
-        assert_eq!(
-            mensaje_gestion_nube(error),
-            "El receptor rechazó el pedido, intente de nuevo más tarde"
-        );
-    }
-
-    /// `EquipoRetirado`/`VersionDesactualizada` cada uno con su propio
-    /// mensaje -- no deben caer los dos en el mismo texto genérico (mismo
-    /// motivo que el test de arriba para gestión/uso), porque uno se resuelve
-    /// reconectando el equipo y el otro actualizando la app.
-    #[cfg(feature = "nube")]
-    #[test]
-    fn equipo_retirado_y_version_desactualizada_no_comparten_mensaje() {
-        use crate::nube::NubeError;
-
-        let retirado = mensaje_nube(NubeError::EquipoRetirado);
-        let desactualizada = mensaje_nube(NubeError::VersionDesactualizada);
-
-        assert_ne!(retirado, desactualizada);
-        assert!(retirado.contains("código de reconexión"));
-        assert!(desactualizada.contains("actualice"));
-    }
-
-    /// Incidente del 2026-10-26: un `401` le decía a la persona "fue
-    /// retirado" y le pedía reconectar un equipo que no estaba retirado.
-    /// Sólo `EquipoRetirado` habla de retiro y de reconexión.
-    #[cfg(feature = "nube")]
-    #[test]
-    fn solo_un_retiro_confirmado_habla_de_retiro_y_reconexion() {
-        use crate::nube::NubeError;
-
-        let no_reconocida = mensaje_nube(NubeError::CredencialesInvalidas);
-
-        assert!(!no_reconocida.contains("retirado"), "{no_reconocida}");
-        assert!(!no_reconocida.contains("reconexión"), "{no_reconocida}");
-        assert!(mensaje_nube(NubeError::EquipoRetirado).contains("retirado"));
-    }
-
     /// Mismo texto que ya mostraba escritorio (`desktop/src/api/ingresos.ts`,
     /// `mensajeMotivoDenegacion`) antes de esta función -- ver el
     /// doc-comment de `mensaje_bloqueo_ingreso` sobre por qué se eligió esa
@@ -1495,10 +877,10 @@ mod tests {
             "El contratista ya tiene un ingreso activo."
         );
         assert_eq!(
-            mensaje_bloqueo_ingreso(&BloqueoIngreso::ActivoEnOtroSitio {
-                sitio: "Cartago".into()
+            mensaje_bloqueo_ingreso(&BloqueoIngreso::AdentroPorOtraVia {
+                via: ViaIngreso::Proveedor
             }),
-            "El contratista ya tiene un ingreso activo en Cartago."
+            "Esta persona ya está adentro como proveedor — registre primero esa salida"
         );
         assert_eq!(
             mensaje_bloqueo_ingreso(&BloqueoIngreso::AccesoDenegado {
@@ -1541,23 +923,6 @@ mod tests {
         let texto =
             mensaje_tarea_interrumpida("No se pudo enviar a la nube", "panicked at src/x.rs");
         assert_eq!(texto, "No se pudo enviar a la nube, intente de nuevo");
-    }
-
-    #[cfg(feature = "nube")]
-    #[test]
-    fn un_fallo_de_red_en_el_login_no_filtra_el_texto_de_la_libreria() {
-        use crate::nube::AuthSupabaseError;
-        let texto = mensaje_auth_supabase(AuthSupabaseError::Red(
-            "error sending request for url (https://x.supabase.co/auth/v1/token)".into(),
-        ));
-        assert_eq!(
-            texto,
-            "No se pudo conectar con el servidor, revise la conexión a internet"
-        );
-        assert_eq!(
-            mensaje_auth_supabase(AuthSupabaseError::CredencialesInvalidas),
-            "Cédula o contraseña incorrecta"
-        );
     }
 
     mod gafete_guardado {

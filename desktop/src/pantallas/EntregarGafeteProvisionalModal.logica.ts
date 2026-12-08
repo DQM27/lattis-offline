@@ -1,4 +1,4 @@
-import type { EncargadoRuta } from "../api/rutas";
+import type { EncargadoRuta } from "../api/personalKof";
 import { coincideBusqueda } from "../busqueda";
 
 export const MAX_RESULTADOS = 5;

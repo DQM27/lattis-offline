@@ -1,7 +1,7 @@
 import type { ICellRendererParams } from "ag-grid-community";
 
 /** Celda "Foto PRAIND" de Contratistas: punto verde con "Sí" si la foto está
- * cargada en la nube, gris con "No" si falta. Mismo estilo de estado que
+ * cargada, gris con "No" si falta. Mismo estilo de estado que
  * "Adentro" (`.ag-cell .chip`). */
 export default function CeldaFotoPraind({ value }: ICellRendererParams) {
   if (!value) return null;

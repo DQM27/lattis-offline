@@ -1,8 +1,10 @@
 //! El acceso se niega con el mismo interruptor de siempre (`tiene_acceso`
-//! del contratista, en el panel web o el escritorio). Antes sólo lo miraba
-//! la puerta de contratistas: la persona entraba igual como proveedor o
-//! como visita con la misma cédula. Ahora las tres puertas lo respetan, y
-//! no se esquiva cambiando el formato de la cédula.
+//! del contratista), siempre que Root tenga encendida la función
+//! `bloqueo_por_acceso`. Antes sólo lo miraba la puerta de contratistas: la
+//! persona entraba igual como proveedor con la misma cédula. Ahora las dos
+//! puertas lo respetan, y no se esquiva cambiando el formato de la cédula.
+//! Con la función apagada (como arranca), nadie queda bloqueado por eso,
+//! pero la marca se conserva.
 
 use std::sync::Arc;
 
@@ -15,18 +17,19 @@ use control_acceso::domain::resultado_acceso::MotivoDenegacion;
 use control_acceso::models::medio_ingreso::MedioIngreso;
 use control_acceso::models::usuario::RolUsuario;
 use control_acceso::services::autenticacion_service::UsuarioSesion;
-use control_acceso::services::error::{
-    CitaServiceError, IngresoProveedorServiceError, RegistroIngresoServiceError,
-};
+use control_acceso::services::error::{IngresoProveedorServiceError, RegistroIngresoServiceError};
 use control_acceso::tiempo::RelojFijo;
 
 const NEGADA: &str = "112340567";
 const LIBRE: &str = "202220222";
 
-/// `NEGADA` es contratista con el acceso apagado, y además tiene una visita
-/// agendada con la cédula escrita con guiones. `LIBRE` es otra persona con
-/// el acceso encendido, en los mismos lugares.
+/// `NEGADA` es contratista con el acceso apagado. `LIBRE` es otra persona
+/// con el acceso encendido. La función `bloqueo_por_acceso` encendida.
 fn nucleo() -> AppCore {
+    nucleo_con_bloqueo(true)
+}
+
+fn nucleo_con_bloqueo(bloqueo: bool) -> AppCore {
     let connection = Connection::open_in_memory().unwrap();
     initialize_database(&connection).unwrap();
     connection
@@ -42,13 +45,8 @@ fn nucleo() -> AppCore {
              INSERT INTO empresas_proveedor(id,nombre,activo,uuid) VALUES (1,'Proveedora',1,'ep-1');
              INSERT INTO gafetes(numero,tipo,estado)
              VALUES (7,'PROVEEDOR','DISPONIBLE'),(8,'PROVEEDOR','DISPONIBLE');
-             INSERT INTO citas (id, uuid, fecha_desde, fecha_hasta, anfitrion_nombre,
-                 anfitrion_correo, estado, creado_en)
-             VALUES (1, 'cita-1', '2026-09-01', '2026-09-30', 'Anfitrión',
-                 'anfitrion@ejemplo.com', 'VIGENTE', '2026-09-01T00:00:00Z');
-             INSERT INTO cita_visitantes (id, uuid, cita_id, cedula, nombre) VALUES
-                 (1, 'visitante-1', 1, '1-1234-0567', 'Persona Negada'),
-                 (2, 'visitante-2', 1, '{LIBRE}', 'Persona Libre');"
+             UPDATE funciones SET activa = {} WHERE clave = 'bloqueo_por_acceso';",
+            i64::from(bloqueo)
         ))
         .unwrap();
     let reloj = Arc::new(RelojFijo::new(
@@ -96,12 +94,17 @@ fn tampoco_entra_como_proveedor_en_ningun_formato() {
 }
 
 #[test]
-fn ni_como_visita_aunque_tenga_la_cita_agendada() {
-    let core = nucleo();
+fn con_el_bloqueo_apagado_entra_como_contratista() {
+    let core = nucleo_con_bloqueo(false);
 
-    assert!(matches!(
-        core.verificar_check_in_visita(NEGADA),
-        Err(CitaServiceError::AccesoNegado)
-    ));
-    core.verificar_check_in_visita(LIBRE).unwrap();
+    core.registrar_ingreso(&actor(), 1, MedioIngreso::Caminando, None, None)
+        .unwrap();
+}
+
+#[test]
+fn con_el_bloqueo_apagado_entra_como_proveedor() {
+    let core = nucleo_con_bloqueo(false);
+
+    core.registrar_ingreso_proveedor(&actor(), NEGADA, "Persona", 1, None, 7)
+        .unwrap();
 }

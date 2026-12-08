@@ -1,5 +1,5 @@
 import { invoke } from "./invocar";
-import { solicitarSincronizacionNube } from "../eventosNube";
+import { avisarCambioLocal } from "../eventosLocales";
 
 // Espejo de comandos/empresas.rs y dto/empresas.rs.
 
@@ -39,14 +39,18 @@ export function buscarEmpresas(filtro: FiltroEmpresas): Promise<EmpresaResumen[]
 
 export async function crearEmpresa(nombre: string): Promise<number> {
   const id = await invoke<number>("crear_empresa", { nombre });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
   return id;
 }
 
 export async function actualizarEmpresa(id: number, nombre: string): Promise<void> {
   await invoke("actualizar_empresa", { id, nombre });
-  solicitarSincronizacionNube();
+  avisarCambioLocal();
 }
 
-// Activar/desactivar una empresa no se hace desde el escritorio: es sólo del
-// panel web (decisión del dueño 2026-10-24).
+/** Activa o desactiva una empresa de contratistas (Administrador o Root;
+ * el núcleo lo verifica). */
+export async function establecerEmpresaActiva(id: number, activa: boolean): Promise<void> {
+  await invoke("establecer_empresa_activa", { id, activa });
+  avisarCambioLocal();
+}

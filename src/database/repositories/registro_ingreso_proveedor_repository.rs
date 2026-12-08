@@ -2,15 +2,11 @@
 //! (`docs/features-futuras/plan-control-proveedores.md`) -- ciclo
 //! entrada/salida, mismo armazón que `MovimientoVisitaRepository`: sin
 //! catálogo de personas (snapshot puro de cédula/nombre), sin PRAIND/SWAT/
-//! `tipo_ingreso` (exclusivo de contratistas). Sincroniza a la nube igual que
-//! `movimiento_visita`/`prestamo_gafete_provisional` -- ciclo abrir/cerrar,
-//! `cola_salida` con `'ingreso_proveedor'` (`MIGRACION_41`), nunca por lote
-//! (ver `nube::sincronizacion::procesar_fila_individual`).
+//! `tipo_ingreso` (exclusivo de contratistas).
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, Row, named_params, params};
 
-use crate::database::cola_salida;
 use crate::database::error::DatabaseError;
 use crate::database::identificador::generar_uuid_v4;
 use crate::models::registro_ingreso_proveedor::{
@@ -182,10 +178,7 @@ impl RegistroIngresoProveedorRepository for SqliteRegistroIngresoProveedorReposi
             return Err(DatabaseError::Sqlite(rusqlite::Error::QueryReturnedNoRows));
         }
 
-        // Capturado antes de encolar: `last_insert_rowid()` refleja el
-        // último INSERT de la conexión, y encolar hace el suyo propio.
         let id = self.connection.last_insert_rowid();
-        cola_salida::encolar(self.connection, "ingreso_proveedor", &uuid, "crear")?;
 
         Ok(id)
     }
@@ -254,13 +247,6 @@ impl RegistroIngresoProveedorRepository for SqliteRegistroIngresoProveedorReposi
         if filas_afectadas == 0 {
             return Err(DatabaseError::RegistroProveedorNoActivo);
         }
-
-        let uuid: String = self.connection.query_row(
-            "SELECT uuid FROM registro_ingresos_proveedor WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )?;
-        cola_salida::encolar(self.connection, "ingreso_proveedor", &uuid, "cerrar")?;
 
         Ok(())
     }
