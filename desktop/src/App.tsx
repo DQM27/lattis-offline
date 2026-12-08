@@ -44,7 +44,6 @@ import {
   IdCard,
   CircleQuestionMark,
   Loader2,
-  Route,
   Truck,
   UserCheck,
   UserCog,
@@ -101,8 +100,7 @@ const Empresas = lazy(() => import("./pantallas/Empresas"));
 const Historial = lazy(() => import("./pantallas/Historial"));
 const Auditoria = lazy(() => import("./pantallas/Auditoria"));
 const Gafetes = lazy(() => import("./pantallas/Gafetes"));
-const Rutas = lazy(() => import("./pantallas/Rutas"));
-const CatalogoRutas = lazy(() => import("./pantallas/CatalogoRutas"));
+const PersonalKof = lazy(() => import("./pantallas/PersonalKof"));
 const Ayuda = lazy(() => import("./pantallas/Ayuda"));
 const Usuarios = lazy(() => import("./pantallas/Usuarios"));
 const NuevoIngresoModal = lazy(() => import("./pantallas/NuevoIngresoModal"));
@@ -285,13 +283,12 @@ export default function App() {
 
 export type Seccion =
   | "activos"
-  | "rutas"
   | "historial"
   | "contratistas"
   | "auditoria"
   | "empresas"
   | "gafetes"
-  | "catalogoRutas"
+  | "personalKof"
   | "usuarios"
   | "ayuda";
 
@@ -308,7 +305,6 @@ const TODAS_LAS_SECCIONES: {
   permiso?: Permiso;
 }[] = [
   { id: "activos", etiqueta: "Activos", Icono: UserCheck },
-  { id: "rutas", etiqueta: "Rutas", Icono: Route },
   { id: "historial", etiqueta: "Historial", Icono: History },
   // Casco de construcción: más temático para "contratistas" (pedido
   // explícito del usuario 2026-09-21).
@@ -316,7 +312,7 @@ const TODAS_LAS_SECCIONES: {
   { id: "auditoria", etiqueta: "Auditoría", Icono: ClipboardList, permiso: "verAuditoria" },
   { id: "empresas", etiqueta: "Empresas", Icono: Building2 },
   { id: "gafetes", etiqueta: "Gafetes", Icono: IdCard },
-  { id: "catalogoRutas", etiqueta: "Catálogo KOF", Icono: Truck },
+  { id: "personalKof", etiqueta: "Personal KOF", Icono: Truck, permiso: "personalKof" },
   { id: "usuarios", etiqueta: "Usuarios", Icono: UserCog, permiso: "usuarios" },
   // El manual de uso, también con F1 desde cualquier pantalla.
   { id: "ayuda", etiqueta: "Ayuda", Icono: CircleQuestionMark },
@@ -326,15 +322,7 @@ const TODAS_LAS_SECCIONES: {
   // guardado que todavía las nombre las ignora (ver `seccionesOrdenadas`).
 ];
 
-/** Secciones ocultas de la interfaz. */
-const SECCIONES_EN_DESARROLLO: ReadonlySet<Seccion> = new Set<Seccion>([
-  "rutas",
-  "catalogoRutas",
-]);
-
-const SECCIONES = TODAS_LAS_SECCIONES.filter(
-  (seccion) => !SECCIONES_EN_DESARROLLO.has(seccion.id),
-);
+const SECCIONES = TODAS_LAS_SECCIONES;
 
 /**
  * Interfaz central: sidebar izquierdo con las secciones + área de contenido
@@ -667,8 +655,6 @@ function Shell({
                             onAbrirOtroIngreso={setOtroIngreso}
                             onAbrirSalida={() => setModalSalida(true)}
                           />
-                        ) : id === "rutas" ? (
-                          <Rutas refrescarSenal={refrescarActivos} />
                         ) : id === "historial" ? (
                           <Historial />
                         ) : id === "contratistas" ? (
@@ -684,7 +670,7 @@ function Shell({
                         ) : id === "usuarios" ? (
                           <Usuarios />
                         ) : (
-                          <CatalogoRutas />
+                          <PersonalKof />
                         )}
                       </SeccionActivaProvider>
                     </Suspense>

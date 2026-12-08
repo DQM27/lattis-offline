@@ -18,15 +18,14 @@ import { textoFechaDDMMYYYY } from "../tiempo";
 // no tiene un filtro booleano nativo decente, y ya se ven/tocan directo con
 // el switch.
 //
-// Sin columna "Acceso": desde el escritorio nadie da ni quita el acceso, es
-// sólo del panel web (decisión del dueño 2026-10-24); el núcleo conserva el
-// que tenía al guardar (`actualizar_datos_contratista`). Si alguien no tiene
-// acceso, se ve en "Estado" ("Acceso denegado").
+// La columna "Acceso" (interruptor) sólo la ve quien puede dar o quitar el
+// acceso (Administrador o Root, `conAcceso`); para el resto, si alguien no
+// tiene acceso se ve en "Estado" ("Acceso denegado") y al guardar el núcleo
+// conserva el que tenía (`actualizar_datos_contratista`).
 /** Qué tan grave es el estado: define el color de la celda. */
 export type NivelEstado = "ok" | "aviso" | "bloqueo";
 
-/** Mismos textos que el panel web (`web/src/pantallas/Contratistas.logica.ts`):
- * las dos interfaces dicen lo mismo de cada contratista. */
+/** Texto y gravedad de cada resultado de las reglas de acceso. */
 export const ESTADOS_ACCESO: Record<EstadoAccesoLista, { texto: string; nivel: NivelEstado }> = {
   PERMITIDO: { texto: "Puede entrar", nivel: "ok" },
   PERMITIDO_CON_ADVERTENCIA: { texto: "Puede entrar (PRAIND por vencer)", nivel: "aviso" },
@@ -64,7 +63,22 @@ export function colorEstadoAcceso(estado: EstadoAccesoLista | null | undefined):
   return estado ? COLOR_NIVEL[ESTADOS_ACCESO[estado].nivel] : undefined;
 }
 
-export function columnasContratistas(): ColDef<ContratistaResumen>[] {
+export function columnasContratistas({
+  conAcceso = false,
+}: { conAcceso?: boolean } = {}): ColDef<ContratistaResumen>[] {
+  const acceso: ColDef<ContratistaResumen>[] = conAcceso
+    ? [
+        {
+          field: "tiene_acceso",
+          headerName: "Acceso",
+          flex: 1,
+          minWidth: 110,
+          cellRenderer: InterruptorCelda,
+          cellRendererParams: { critico: true },
+          filter: false,
+        },
+      ]
+    : [];
   return [
     { field: "cedula", headerName: "Cédula", flex: 1.4, minWidth: 140, cellStyle: { textAlign: "left" } },
     { field: "nombre", headerName: "Nombre", flex: 1.6, minWidth: 170, cellStyle: { textAlign: "left" } },
@@ -127,5 +141,6 @@ export function columnasContratistas(): ColDef<ContratistaResumen>[] {
       cellRenderer: InterruptorCelda,
       filter: false,
     },
+    ...acceso,
   ];
 }

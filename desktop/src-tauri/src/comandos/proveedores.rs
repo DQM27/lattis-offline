@@ -88,8 +88,23 @@ pub fn crear_empresa_proveedor(
         .map_err(mensaje_empresa_proveedor)
 }
 
-// Sin comando para activar/desactivar una empresa proveedora: es sólo del
-// panel web (decisión del dueño 2026-10-24).
+/// Activa o desactiva una empresa proveedora. El núcleo exige
+/// `ActivarDesactivarEmpresa` (Administrador o Root).
+#[tauri::command(async)]
+pub fn establecer_empresa_proveedor_activa(
+    id: i64,
+    activa: bool,
+    state: tauri::State<GuiState>,
+) -> Result<(), String> {
+    let sesion = state.sesion_activa()?;
+    let core = state.core();
+    if activa {
+        core.activar_empresa_proveedor(&sesion, id)
+    } else {
+        core.desactivar_empresa_proveedor(&sesion, id)
+    }
+    .map_err(mensaje_empresa_proveedor)
+}
 
 // ---- Operación: ingreso / salida ----
 

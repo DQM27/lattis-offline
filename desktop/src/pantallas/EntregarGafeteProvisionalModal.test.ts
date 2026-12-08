@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filtrarEncargados } from "./EntregarGafeteProvisionalModal.logica";
-import type { EncargadoRuta } from "../api/rutas";
+import type { EncargadoRuta } from "../api/personalKof";
 
 const encargado = (id: number, nombre: string, codigo_empleado: string): EncargadoRuta => ({
   id,

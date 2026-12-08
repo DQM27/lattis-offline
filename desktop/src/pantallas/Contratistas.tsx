@@ -10,6 +10,8 @@ import DetalleContratista from "./DetalleContratista";
 import { actualizarContratista, buscarContratistas, listarEmpresasSeleccionables } from "../api";
 import type { ContratistaResumen, Empresa } from "../api";
 import { columnasContratistas } from "./Contratistas.logica";
+import { useRolUsuario } from "../contexto/SesionContexto";
+import { puede } from "../permisos";
 
 export default function Contratistas() {
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
@@ -26,7 +28,8 @@ export default function Contratistas() {
   // useMemo -- mismo motivo que en Historial.tsx: si `columnas` se recrea en
   // cada render, AG Grid reaplica el orden/ancho literales encima del layout
   // que la persona ya acomodó (persistido en localStorage vía `Tabla`).
-  const columnas = useMemo(() => columnasContratistas(), []);
+  const conAcceso = puede(useRolUsuario(), "accesoContratista");
+  const columnas = useMemo(() => columnasContratistas({ conAcceso }), [conAcceso]);
 
   const [conteo, alContar] = useConteoVisible();
 
@@ -65,6 +68,8 @@ export default function Contratistas() {
         tipo_ingreso: fila.tipo_ingreso,
         fecha_vencimiento_praind: fila.fecha_vencimiento_praind,
         es_personal_ruta: fila.es_personal_ruta,
+        // Sólo quien ve el interruptor manda el acceso; si no, se conserva.
+        tiene_acceso: conAcceso ? fila.tiene_acceso : undefined,
       });
     } catch (error) {
       // La grilla ya muestra el valor nuevo (edición optimista de AG Grid) —

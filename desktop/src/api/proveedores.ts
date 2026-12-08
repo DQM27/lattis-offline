@@ -12,8 +12,8 @@ export interface EmpresaProveedor {
   activo: boolean;
 }
 
-/** Fila para la pantalla "Activos" -- análoga a `MovimientoVisitaActivoResumen`
- * y `SalidaRutaActivaResumen`. */
+/** Fila para la pantalla "Activos" -- análoga a
+ * `MovimientoVisitaActivoResumen`. */
 export interface ProveedorActivoResumen {
   id: number;
   cedula: string;
@@ -78,7 +78,12 @@ export async function crearEmpresaProveedor(nombre: string): Promise<number> {
   return id;
 }
 
-// Activar/desactivar una empresa proveedora es sólo del panel web.
+/** Activa o desactiva una empresa proveedora (Administrador o Root; el
+ * núcleo lo verifica). */
+export async function establecerEmpresaProveedorActiva(id: number, activa: boolean): Promise<void> {
+  await invoke("establecer_empresa_proveedor_activa", { id, activa });
+  avisarCambioLocal();
+}
 
 export async function registrarIngresoProveedor(
   solicitud: SolicitudIngresoProveedor,

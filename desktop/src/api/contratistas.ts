@@ -45,7 +45,7 @@ export interface ContratistaResumen {
   aviso_acceso: string | null;
   empresa_activa: boolean;
   /** Resultado completo de las reglas de acceso para hoy (núcleo,
-   * `verificar_acceso`): los mismos nombres que usa el panel web. */
+   * `verificar_acceso`). */
   estado_acceso: EstadoAccesoLista | null;
   /** Días para que venza la PRAIND (negativo: vencida); `null` si no la
    * requiere o no tiene fecha. */
@@ -81,8 +81,9 @@ export interface DatosContratista {
   tipo_ingreso: TipoIngreso;
   fecha_vencimiento_praind: string | null;
   es_personal_ruta: boolean;
-  // Sin `tiene_acceso`: desde el escritorio nadie da ni quita el acceso (sólo
-  // el panel web); el núcleo conserva el que tenía.
+  /** Sólo cuando la pantalla da o quita el acceso a propósito
+   * (Administrador o Root); sin él, el núcleo conserva el que tenía. */
+  tiene_acceso?: boolean;
 }
 
 /** Reglas del formulario, calculadas por el núcleo

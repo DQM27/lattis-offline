@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import type { ColDef } from "ag-grid-community";
 import Tabla from "../componentes/Tabla";
@@ -7,18 +7,32 @@ import { useBarraEstado } from "../contexto/BarraEstadoContexto";
 import { textoConteo, useConteoVisible } from "../componentes/conteoTabla";
 import FormularioEmpresa from "./FormularioEmpresa";
 import FormularioEmpresaProveedor from "./FormularioEmpresaProveedor";
-import { buscarEmpresas } from "../api";
+import { buscarEmpresas, establecerEmpresaActiva } from "../api";
 import type { EmpresaResumen } from "../api";
-import { listarEmpresasProveedor } from "../api/proveedores";
+import { establecerEmpresaProveedorActiva, listarEmpresasProveedor } from "../api/proveedores";
+import InterruptorCelda from "../componentes/InterruptorCelda";
+import { avisos } from "../avisos/avisos";
+import { useRolUsuario } from "../contexto/SesionContexto";
+import { puede } from "../permisos";
 import { coincideBusqueda } from "../busqueda";
 import type { EmpresaProveedor } from "../api/proveedores";
 
 type TipoEmpresa = "contratista" | "proveedor";
 type FilaEmpresa = EmpresaResumen | EmpresaProveedor;
 
-/** "Activa" sólo se lee: activar o desactivar una empresa es del panel web
- * (decisión del dueño 2026-10-24). Texto, para poder filtrar ("No"). */
-function columnaActiva<T extends FilaEmpresa>(): ColDef<T> {
+/** "Activa": interruptor para quien puede activar o desactivar empresas
+ * (Administrador o Root); para el resto, texto que se puede filtrar ("No"). */
+function columnaActiva<T extends FilaEmpresa>(editable: boolean): ColDef<T> {
+  if (editable)
+    return {
+      field: "activo" as ColDef<T>["field"],
+      headerName: "Activa",
+      flex: 1,
+      minWidth: 100,
+      cellRenderer: InterruptorCelda,
+      cellRendererParams: { critico: true },
+      filter: false,
+    };
   return {
     colId: "activo",
     headerName: "Activa",
@@ -32,7 +46,7 @@ function columnaActiva<T extends FilaEmpresa>(): ColDef<T> {
   };
 }
 
-const columnasContratista: ColDef<EmpresaResumen>[] = [
+const columnasContratista = (editable: boolean): ColDef<EmpresaResumen>[] => [
   {
     field: "nombre",
     headerName: "Nombre",
@@ -46,10 +60,10 @@ const columnasContratista: ColDef<EmpresaResumen>[] = [
     flex: 1.3,
     minWidth: 130,
   },
-  columnaActiva<EmpresaResumen>(),
+  columnaActiva<EmpresaResumen>(editable),
 ];
 
-const columnasProveedor: ColDef<EmpresaProveedor>[] = [
+const columnasProveedor = (editable: boolean): ColDef<EmpresaProveedor>[] => [
   {
     field: "nombre",
     headerName: "Nombre",
@@ -57,7 +71,7 @@ const columnasProveedor: ColDef<EmpresaProveedor>[] = [
     minWidth: 170,
     cellStyle: { textAlign: "left" },
   },
-  columnaActiva<EmpresaProveedor>(),
+  columnaActiva<EmpresaProveedor>(editable),
 ];
 
 /**
@@ -67,11 +81,13 @@ const columnasProveedor: ColDef<EmpresaProveedor>[] = [
  * docs/features-futuras/plan-control-proveedores.md), pero no ameritan dos
  * pestañas de sidebar aparte, son la misma clase de pantalla (catálogo con
  * alta). Proveedor no admite renombrar -- el núcleo no lo expone (ver
- * FormularioEmpresaProveedor). Activar o desactivar no se hace acá: es sólo
- * del panel web (decisión del dueño 2026-10-24); la columna "Activa" sólo
- * dice cómo está.
+ * FormularioEmpresaProveedor). Activar o desactivar se hace con el
+ * interruptor "Activa" (Administrador o Root; el núcleo lo verifica).
  */
 export default function Empresas() {
+  const activable = puede(useRolUsuario(), "activarEmpresa");
+  const columnasC = useMemo(() => columnasContratista(activable), [activable]);
+  const columnasP = useMemo(() => columnasProveedor(activable), [activable]);
   const [tipo, setTipo] = useState<TipoEmpresa>("contratista");
   const [texto, setTexto] = useState("");
   const [filasContratista, setFilasContratista] = useState<EmpresaResumen[]>(
@@ -119,6 +135,18 @@ export default function Empresas() {
   );
 
   useCargaAlCambiar(recargar, true);
+
+  // El interruptor ya cambió la celda; si el núcleo lo rechaza, se recarga
+  // para que no quede mostrando algo que no es.
+  async function cambiarActiva(fila: FilaEmpresa) {
+    try {
+      if (tipo === "contratista") await establecerEmpresaActiva(fila.id, fila.activo);
+      else await establecerEmpresaProveedorActiva(fila.id, fila.activo);
+    } catch (error) {
+      avisos.error(error);
+      recargar();
+    }
+  }
 
   // Orden pedido por el usuario (2026-09-23): "+ Nueva", el buscador y al
   // final el selector de tipo.
@@ -170,8 +198,9 @@ export default function Empresas() {
               onConteoVisible={alContar}
               filtrosPorColumna
               id="empresas"
-              columnas={columnasContratista}
+              columnas={columnasC}
               filas={filasContratista}
+              onCeldaEditada={cambiarActiva}
               onFilaDobleClic={setFormularioAbierto}
               controles={controles}
               accionesDerecha={buscador}
@@ -183,8 +212,9 @@ export default function Empresas() {
               onConteoVisible={alContar}
               filtrosPorColumna
               id="empresas-proveedor"
-              columnas={columnasProveedor}
+              columnas={columnasP}
               filas={filasProveedor}
+              onCeldaEditada={cambiarActiva}
               controles={controles}
               accionesDerecha={buscador}
               mensajeVacio="No hay empresas proveedoras registradas. «Nueva empresa proveedora» agrega la primera."

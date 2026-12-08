@@ -4,8 +4,9 @@ import { colorEstadoAcceso, columnasContratistas, textoEstadoAcceso } from "./Co
 const campos = columnasContratistas().map((c) => c.field);
 
 describe("columnasContratistas", () => {
-  it("nadie ve el interruptor 'Acceso': darlo o quitarlo es sólo del panel web", () => {
+  it("el interruptor 'Acceso' sólo aparece para quien puede darlo o quitarlo", () => {
     expect(campos).not.toContain("tiene_acceso");
+    expect(columnasContratistas({ conAcceso: true }).map((c) => c.field)).toContain("tiene_acceso");
   });
 
   it("están las columnas base", () => {
@@ -23,7 +24,7 @@ describe("columnasContratistas", () => {
   });
 });
 
-describe("estado de acceso (mismas reglas y textos que el panel)", () => {
+describe("estado de acceso", () => {
   const fila = (estado_acceso: Parameters<typeof colorEstadoAcceso>[0], dias: number | null = null) => ({
     estado_acceso: estado_acceso ?? null,
     dias_para_vencer_praind: dias,
@@ -36,7 +37,7 @@ describe("estado de acceso (mismas reglas y textos que el panel)", () => {
     expect(textoEstadoAcceso(fila("PRAIND_VENCIDO", -3))).toBe("PRAIND vencida hace 3 días");
   });
 
-  it("los demás estados con el texto del panel", () => {
+  it("los demás estados con su texto", () => {
     expect(textoEstadoAcceso(fila("PERMITIDO"))).toBe("Puede entrar");
     expect(textoEstadoAcceso(fila("PRAIND_NO_REGISTRADO"))).toBe("Sin PRAIND registrada");
     expect(textoEstadoAcceso(fila("SIN_ACCESO", 20))).toBe("Acceso denegado");

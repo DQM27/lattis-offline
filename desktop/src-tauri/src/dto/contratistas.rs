@@ -40,10 +40,11 @@ impl FiltroContratistasEntrada {
 /// "es de ruta" desde la grilla (la fila ya tiene todos los demás campos, se
 /// mandan de vuelta sin cambios).
 ///
-/// Sin `tiene_acceso`: desde el escritorio nadie da ni quita el acceso, es
-/// sólo del panel web (decisión del dueño 2026-10-24). El alta siempre queda
-/// con acceso (lo fija el núcleo) y al editar el núcleo conserva el que tenía
-/// (`AppCore::actualizar_datos_contratista`).
+/// `tiene_acceso` sólo viene cuando la pantalla lo manda a propósito (el
+/// formulario de un Administrador o Root): si cambia, el núcleo exige
+/// `ActivarDesactivarContratista`. Sin él (el toggle rápido de la grilla, o
+/// un Operador) se conserva el que tenía. El alta siempre queda con acceso
+/// (lo fija el núcleo).
 #[derive(serde::Deserialize)]
 pub struct DatosContratistaEntrada {
     pub cedula: String,
@@ -52,6 +53,8 @@ pub struct DatosContratistaEntrada {
     pub tipo_ingreso: TipoIngreso,
     pub fecha_vencimiento_praind: Option<NaiveDate>,
     pub es_personal_ruta: bool,
+    #[serde(default)]
+    pub tiene_acceso: Option<bool>,
 }
 
 impl From<DatosContratistaEntrada> for DatosContratista {
@@ -78,8 +81,8 @@ impl From<DatosContratistaEntrada> for DatosActualizacionContratista {
             tipo_ingreso: entrada.tipo_ingreso,
             fecha_vencimiento_praind: entrada.fecha_vencimiento_praind,
             es_personal_ruta: entrada.es_personal_ruta,
-            // `actualizar_datos_contratista` lo reemplaza por el que ya tenía.
-            tiene_acceso: true,
+            // Sin valor, `actualizar_datos_contratista` pone el que ya tenía.
+            tiene_acceso: entrada.tiene_acceso.unwrap_or(true),
         }
     }
 }

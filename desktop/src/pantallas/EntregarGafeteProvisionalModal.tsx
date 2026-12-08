@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Modal from "../componentes/Modal";
 import { FilaListaFlotante, ListaFlotante, SinResultados } from "../componentes/ListaFlotante";
 import { useListaFlotante, useNavegacionFlechas } from "../componentes/ListaFlotante.logica";
-import { listarEncargadosRutaSeleccionables } from "../api/rutas";
-import type { EncargadoRuta } from "../api/rutas";
+import { listarEncargadosRutaSeleccionables } from "../api/personalKof";
+import type { EncargadoRuta } from "../api/personalKof";
 import {
   entregarGafeteProvisional,
   listarTodosLosGafetesProvisionalesActivos,

@@ -18,6 +18,8 @@ import type {
 import { sanearSoloDigitos, sanearSoloLetras } from "../validacion";
 import { esquema } from "./FormularioContratista.logica";
 import { escribirNombreEnCampo } from "../nombres";
+import { useRolUsuario } from "../contexto/SesionContexto";
+import { puede } from "../permisos";
 
 interface ValoresFormulario {
   cedula: string;
@@ -26,6 +28,7 @@ interface ValoresFormulario {
   tipo_ingreso: TipoIngreso;
   fecha_vencimiento_praind: string;
   es_personal_ruta: boolean;
+  tiene_acceso: boolean;
 }
 
 export default function FormularioContratista({
@@ -40,6 +43,11 @@ export default function FormularioContratista({
   onGuardado: () => void;
   onCerrar: () => void;
 }) {
+  const rol = useRolUsuario();
+  // Al editar, la cédula y el acceso son de Administrador o Root (el núcleo
+  // lo vuelve a verificar). En el alta la cédula se escribe siempre.
+  const cedulaEditable = !contratista || puede(rol, "editarCedulaContratista");
+  const accesoEditable = !!contratista && puede(rol, "accesoContratista");
   const {
     register,
     handleSubmit,
@@ -57,6 +65,7 @@ export default function FormularioContratista({
           tipo_ingreso: contratista.tipo_ingreso,
           fecha_vencimiento_praind: contratista.fecha_vencimiento_praind ?? "",
           es_personal_ruta: contratista.es_personal_ruta,
+          tiene_acceso: contratista.tiene_acceso,
         }
       : {
           cedula: "",
@@ -65,6 +74,7 @@ export default function FormularioContratista({
           tipo_ingreso: "Praind",
           fecha_vencimiento_praind: "",
           es_personal_ruta: false,
+          tiene_acceso: true,
         },
   });
 
@@ -134,6 +144,7 @@ export default function FormularioContratista({
           ? valores.fecha_vencimiento_praind
           : null,
       es_personal_ruta: reglas.admite_personal_ruta && valores.es_personal_ruta,
+      tiene_acceso: accesoEditable ? valores.tiene_acceso : undefined,
     };
     try {
       if (contratista) {
@@ -153,7 +164,7 @@ export default function FormularioContratista({
         onSubmit={handleSubmit(alGuardar)}
         style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
       >
-        {/* La cédula también se corrige al editar (cualquier usuario). Las
+        {/* Al editar, sólo Administrador o Root corrigen la cédula. Las
             reglas las pone el núcleo: forma única, no repetida, y no a
             quien está adentro (`CedulaConIngresoActivo`). */}
         <label className="campo">
@@ -165,6 +176,8 @@ export default function FormularioContratista({
               },
             })}
             inputMode="numeric"
+            readOnly={!cedulaEditable}
+            title={cedulaEditable ? undefined : "Sólo un Administrador puede corregir la cédula"}
           />
           {errors.cedula && <span style={{ color: "var(--error)" }}>{errors.cedula.message}</span>}
         </label>
@@ -232,8 +245,14 @@ export default function FormularioContratista({
           </label>
         )}
 
-        {/* Sin "Con acceso": dar o quitar el acceso es sólo del panel web
-            (decisión del dueño 2026-10-24); el núcleo conserva el que tenía. */}
+        {accesoEditable && (
+          <label
+            style={{ display: "flex", alignItems: "center", gap: "0.4rem", color: "var(--texto)" }}
+          >
+            <input type="checkbox" {...register("tiene_acceso")} />
+            Con acceso
+          </label>
+        )}
 
         {mostrarPraind && (
           <label className="campo">

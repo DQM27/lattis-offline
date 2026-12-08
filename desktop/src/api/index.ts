@@ -15,5 +15,5 @@ export * from "./exportacion";
 export * from "./gafetes";
 export * from "./historial";
 export * from "./ingresos";
-export * from "./rutas";
+export * from "./personalKof";
 export * from "./usuarios";

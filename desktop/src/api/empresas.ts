@@ -48,5 +48,9 @@ export async function actualizarEmpresa(id: number, nombre: string): Promise<voi
   avisarCambioLocal();
 }
 
-// Activar/desactivar una empresa no se hace desde el escritorio: es sólo del
-// panel web (decisión del dueño 2026-10-24).
+/** Activa o desactiva una empresa de contratistas (Administrador o Root;
+ * el núcleo lo verifica). */
+export async function establecerEmpresaActiva(id: number, activa: boolean): Promise<void> {
+  await invoke("establecer_empresa_activa", { id, activa });
+  avisarCambioLocal();
+}
