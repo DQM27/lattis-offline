@@ -5,7 +5,7 @@ description = "Interfaz gráfica de escritorio para Lattis Offline"
 authors = ["Daniel Quintana — DQM27"]
 license = "MIT"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.92"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -20,7 +20,7 @@ name = "control_acceso_desktop_lib"
 crate-type = ["staticlib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.6.3", features = [] }
+tauri-build = { version = "2.8.0", features = [] }
 
 # Motor SQLite: SIEMPRE SQLite3MC, sin features (lo decide el crate raíz,
 # ver `rusqlite` en `../../Cargo.toml`). Antes había tres motores
@@ -43,15 +43,15 @@ chrono = { version = "0.4.45", features = ["serde"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.11.3", features = [] }
-tauri-plugin-log = "2"
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-log = "2.10.2"
 # Diálogo nativo "Guardar como" para exportar Historial a Excel.
-tauri-plugin-dialog = "2.7.2"
+tauri-plugin-dialog = "2.9.0"
 # Actualizaciones automáticas vía GitHub Releases (ver tauri.conf.json,
 # plugins.updater, y docs/pendientes.md). tauri-plugin-process sólo
 # aporta `relaunch()` para reiniciar la app después de instalar.
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
+tauri-plugin-updater = "2.14.1"
+tauri-plugin-process = "2.4.0"
 url = "=2.5.9"
 tokio = { version = "=1.53.3", features = ["sync", "time"] }
 
@@ -135,13 +135,13 @@ multiple_unsafe_ops_per_block = "deny"
 # motor de tipografía nuevo (ver docs/pendientes.md). Versiones
 # fijadas a lo que `wry` ya trae transitivamente (ver Cargo.lock) — dos
 # copias de estas crates en el árbol sería un dolor de cabeza innecesario.
-webview2-com = "=0.38.2"
+webview2-com = "=0.39.1"
 # "Win32_Security_Cryptography"/"Win32_Foundation": DPAPI (CryptProtectData/
 # CryptUnprotectData) para proteger la clave de SQLCipher en disco -- ver
 # clave_cifrado.rs. Ya NO trae "Win32_UI_WindowsAndMessaging" -- los
 # diálogos nativos (mostrar_error_fatal_y_salir en lib.rs) dejaron el MessageBoxW crudo (feo, look de Windows 95) por
 # rfd, que en Windows usa TaskDialogIndirect (el diálogo moderno).
-windows = { version = "=0.61.3", features = [
+windows = { version = "=0.62.2", features = [
     "Win32_Security_Cryptography",
     "Win32_Foundation",
     # Consola propia y entrada oculta de `--recuperar-root` (recuperacion.rs).
@@ -156,7 +156,7 @@ zeroize = "1"
 # la misma versión para no duplicarlo en el árbol) -- acá se llama standalone,
 # sin AppHandle, porque estos dos diálogos corren ANTES de que exista
 # tauri::Builder (ver preparar_nucleo/mostrar_error_fatal_y_salir).
-rfd = "=0.16.0"
+rfd = "=0.18.0"
 
 [profile.release]
 opt-level = 3

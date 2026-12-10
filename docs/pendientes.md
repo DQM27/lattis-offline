@@ -563,7 +563,8 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
   - **`jsonwebtoken` 9.3.1 → 11.0.0** (`src/nube/`, firma/valida tokens de
     `device-auth`) -- API rota entre v9 y v11 (elegir crypto backend,
     `EncodingKey`/`DecodingKey` renombrados). Código de seguridad crítico,
-    no forzar un merge de grupo.
+    no forzar un merge de grupo. *Ya no aplica (2026-12-09): `jsonwebtoken`
+    salió del árbol con la nube.*
   - **`argon2` 0.5.3 → 0.6.0** (`src/services/password.rs`, hash de
     contraseñas) -- rompe en compilación real:
     `argon2::password_hash::SaltString`/`rand_core` cambiaron de módulo,
@@ -571,11 +572,14 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
   - **`sentry` 0.36.0 → 0.49.2** (`desktop/src-tauri`) -- elimina el campo
     `ClientOptions.traces_sample_rate` que se usa en
     `inicializar_sentry()` (ver punto 5.4 de
-    `docs/auditorias/plan-qa-buenas-practicas-2026-09-17.md`).
+    `docs/auditorias/plan-qa-buenas-practicas-2026-09-17.md`). *Ya no aplica
+    (2026-12-09): `sentry` salió del árbol con la telemetría.*
   - **`webview2-com` 0.38.2 → 0.39.1** (`desktop/src-tauri`, junto con
     `windows` 0.61.3 → 0.62.2 en el mismo grupo) -- rompe con
     `.cast()` ya no disponible en `ICoreWebView2` y un struct que dejó de
-    ser exhaustive.
+    ser exhaustive. *Hecho (2026-12-09) con la subida de Tauri a 2.13: el
+    `.cast()` de `pdf/generador.rs` compila igual con `windows` 0.62.*
+  - Queda sólo `argon2`.
 - [ ] **SQLite3MC 2.7.x por RUSTSEC-2026-0459 (2026-11-13).** El SQLite que
   enlazamos (SQLite3MC 2.5.1 sobre SQLite 3.53.4) está en el rango de
   CVE-2026-119375 (memoria sin inicializar al abrir una base con un `-wal`
@@ -591,8 +595,19 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
   escritas por 2.5.1 (escritorio y móvil, con y sin `-wal`) y que los tests
   de cifrado real (`sqlite3mc_cifra_de_verdad_*`) pasan; quitar
   RUSTSEC-2026-0459 de los tres `audit.toml`.
-- [ ] **PRIORITARIO: subir Tauri a >= 2.12 por `zip` del actualizador
-  (2026-11-13; prioridad subida el 2026-11-17).**
+- [x] **PRIORITARIO: subir Tauri a >= 2.12 por `zip` del actualizador
+  (2026-11-13; prioridad subida el 2026-11-17).** *Hecho 2026-12-09: `tauri`
+  2.13.0, `tauri-plugin-updater` 2.14.1 (`zip` 9.5.1), `wry` 0.58.2,
+  `webview2-com` 0.39.1, `windows` 0.62.2 y `rfd` 0.18.0, con los paquetes npm
+  a la par. Fuera las seis excepciones de `zip` y, de paso, las de `rsa` y
+  `crypto-bigint` (llegaban por `jsonwebtoken`, que ya no está) en los dos
+  `audit.toml`. Falta probar el ciclo real del actualizador: instalar una
+  versión compilada con esto y actualizar a la siguiente que se publique (ver
+  el punto siguiente).*
+- [ ] **Probar el actualizador con Tauri 2.13 en Windows (2026-12-09).** La
+  1.0.0 instalada trae el actualizador viejo; el nuevo cuenta desde la primera
+  versión publicada con Tauri 2.13. Con esa instalada, publicar la siguiente y
+  comprobar descarga, verificación de firma, instalación y reinicio.
   `tauri-plugin-updater` 2.12 usa `zip` 4.6.1 (RUSTSEC-2026-0367/-0368/
   -0369/-0429, todas de extracción). Ignoradas en
   `desktop/src-tauri/.cargo/audit.toml`: el zip sólo se extrae después de

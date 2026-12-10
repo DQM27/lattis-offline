@@ -24,7 +24,7 @@ const ARCHIVO_CLAVE: &str = "respaldo_key.dat";
 const CARPETA: &str = "respaldos";
 /// Cada cuánto revisa si ya hay respaldo del día: la portería deja la app
 /// abierta días enteros, así que no alcanza con revisarlo al arrancar.
-const REVISION_DIARIO: Duration = Duration::from_secs(30 * 60);
+const REVISION_DIARIO: Duration = Duration::from_mins(30);
 pub const VERSION_APP: &str = env!("CARGO_PKG_VERSION");
 
 /// El último fallo del respaldo automático, para mostrarlo en Sistema.
