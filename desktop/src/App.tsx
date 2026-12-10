@@ -42,7 +42,6 @@ import {
   HardHat,
   History,
   IdCard,
-  CircleQuestionMark,
   Loader2,
   Truck,
   UserCheck,
@@ -104,7 +103,6 @@ const Auditoria = lazy(() => import("./pantallas/Auditoria"));
 const Gafetes = lazy(() => import("./pantallas/Gafetes"));
 const PersonalKof = lazy(() => import("./pantallas/PersonalKof"));
 const Funciones = lazy(() => import("./pantallas/Funciones"));
-const Ayuda = lazy(() => import("./pantallas/Ayuda"));
 const Usuarios = lazy(() => import("./pantallas/Usuarios"));
 const NuevoIngresoModal = lazy(() => import("./pantallas/NuevoIngresoModal"));
 const SalidaModal = lazy(() => import("./pantallas/SalidaModal"));
@@ -293,8 +291,7 @@ export type Seccion =
   | "gafetes"
   | "personalKof"
   | "usuarios"
-  | "funciones"
-  | "ayuda";
+  | "funciones";
 
 /** Las secciones del menú. Las que tienen `permiso` sólo aparecen para los
  * roles que lo tienen (ver `permisos.ts`, espejo de `domain::autorizacion`);
@@ -319,8 +316,10 @@ const TODAS_LAS_SECCIONES: {
   { id: "personalKof", etiqueta: "Personal KOF", Icono: Truck, permiso: "personalKof" },
   { id: "usuarios", etiqueta: "Usuarios", Icono: UserCog, permiso: "usuarios" },
   { id: "funciones", etiqueta: "Sistema", Icono: ToggleRight, permiso: "funciones" },
-  // El manual de uso, también con F1 desde cualquier pantalla.
-  { id: "ayuda", etiqueta: "Ayuda", Icono: CircleQuestionMark },
+  // "Ayuda" (el manual, también con F1) está oculta hasta actualizar
+  // `docs/manual/` a Lattis Offline: describía la versión en línea. La
+  // pantalla (`pantallas/Ayuda.tsx`) sigue en el código; para volver a
+  // mostrarla, reponer aquí la sección, el atajo F1 y su rama en el render.
   // "Por correo", "Proveedores" y "KOF" ya no son secciones: se registran desde
   // el menú "Ingreso" de Activos, están en su tabla y en Historial. "Por correo"
   // se quitó el 2026-10-05, las otras dos con el Activos unificado. Un orden
@@ -512,18 +511,6 @@ function Shell({
   // "Cerrar sesión" del sidebar tampoco la pide, así el atajo y el botón se
   // comportan igual.
   useHotkeys("ctrl+q", onCerrarSesion, { preventDefault: true, enableOnFormTags: true });
-  // F1 abre la Ayuda con el foco en su buscador, aunque esté oculta en el
-  // menú lateral (si no, el efecto de abajo la sacaría de ahí al instante).
-  const [senalBuscarAyuda, setSenalBuscarAyuda] = useState(0);
-  useHotkeys(
-    "f1",
-    () => {
-      if (seccionesOcultas.includes("ayuda")) alternarVisibilidadSeccion("ayuda", true);
-      cambiarSeccion("ayuda");
-      setSenalBuscarAyuda((n) => n + 1);
-    },
-    { preventDefault: true, enableOnFormTags: true },
-  );
 
   function ofrecerActualizacion(actualizacion: Update) {
     avisos.info("Se descarga, se instala y la app se reinicia sola.", {
@@ -671,8 +658,6 @@ function Shell({
                           <Empresas />
                         ) : id === "gafetes" ? (
                           <Gafetes />
-                        ) : id === "ayuda" ? (
-                          <Ayuda senalBuscar={senalBuscarAyuda} />
                         ) : id === "usuarios" ? (
                           <Usuarios />
                         ) : id === "funciones" ? (
