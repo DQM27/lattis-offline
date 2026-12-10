@@ -35,14 +35,10 @@ pub enum UsuarioServiceError {
     PasswordActualIncorrecta,
     #[error("Usuario inactivo")]
     UsuarioInactivo,
-    /// Sin productor hoy -- existía para `AppCore::fijar_password_inicial`
-    /// (alta de contraseña de un usuario global con sólo la cédula, sin
-    /// verificar nada contra Supabase), eliminada en la auditoría
-    /// 2026-09-24 (NR-07/NS-25) por peligrosa si algo volvía a llamarla.
-    /// La variante queda por compatibilidad de la API pública (`mensajes.rs`
-    /// todavía la mapea a un mensaje), pero ningún camino actual la
-    /// produce -- el alta de contraseña de un usuario global pasa por
-    /// Supabase Auth (`login_supabase`/`autenticar_supabase`), no por acá.
+    /// Sin productor hoy -- existía para `AppCore::fijar_password_inicial`,
+    /// eliminada en la auditoría 2026-09-24 (NR-07/NS-25). La variante queda
+    /// por compatibilidad de la API pública (`mensajes.rs` todavía la mapea
+    /// a un mensaje), pero ningún camino actual la produce.
     #[error("Este usuario ya tiene contraseña en este dispositivo")]
     YaTienePasswordLocal,
     #[error(transparent)]

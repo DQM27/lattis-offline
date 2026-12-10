@@ -3,6 +3,12 @@
 Documento único de trabajo pendiente del repo. Reemplaza las listas paralelas y notas
 viejas de auditoría, nube, móvil, escritorio, OCR, empaquetado y planes de producto.
 
+## Lattis Offline
+
+Desde la 1.0.0 este repositorio es sólo la app de escritorio sin nube. Las tareas de
+Supabase, panel web, móvil y sincronización que seguían abiertas quedaron cerradas como
+descartadas (2026-12-09); su texto se conserva como historia.
+
 ## Regla del archivo
 
 Al terminar una tarea de aquí, se marca `[x]` en el mismo commit o en el siguiente. Si
@@ -62,7 +68,8 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
   volvía a insertar. Ahora el cierre deja una lápida local (migración local
   56; auditoría, punto 8).
 
-- [ ] **Historial del panel web sin ingresos por correo ni de proveedores --
+- [x] **Historial del panel web sin ingresos por correo ni de proveedores --
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay panel web).*
   hallazgo 2026-10-04. Función nueva, no bug.** Sólo "Adentro ahora" los
   muestra; la vista del historial (`panel_movimientos`) es sólo de
   contratistas.
@@ -91,7 +98,8 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
   riesgo de "ejecutable sin `--features` explícito termina sin cifrar" en
   los dos caminos de entrada (dev local y pipeline de release).
 
-- [ ] **`cargo test-3mc` del núcleo raíz falla de verdad en este contenedor
+- [x] **`cargo test-3mc` del núcleo raíz falla de verdad en este contenedor
+  *Descartado 2026-12-09: no aplica en Lattis Offline (ya no existen los alias por motor; SQLite3MC es el único y la CI corre los tests del núcleo con él).*
   Linux -- investigar en una sesión dedicada antes de fijar el motor de
   cifrado definitivo de producción (2026-09-25).** Confirma en la
   práctica el hallazgo HT-10 de
@@ -161,7 +169,8 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
 - [x] **Activación de dispositivo con verificación por correo.** (Descartado
   2026-09-30: lo reemplaza el código de vinculación de un solo uso que emite el
   panel, ver `docs/features-futuras/propuesta-registro-dispositivos.md`.)
-- [ ] **Registro de dispositivos por código + clave: pasar a producción.** Implementado
+- [x] **Registro de dispositivos por código + clave: pasar a producción.** Implementado
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay registro de dispositivos).*
   y probado en staging en la rama `feat/registro-dispositivos-seguro`; falta la
   aprobación del usuario para desplegar en producción y registrar cada equipo. Pasos
   y estado en `docs/handoff-registro-dispositivos.md`.
@@ -216,7 +225,8 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
   "Fecha ingreso/salida" (instante completo, con índice; vacío = sigue adentro).
   `tipo_texto`, `medio_texto` y las columnas `*_p` se quedan a propósito: el orden
   y los filtros del servidor trabajan sobre ellas.
-- [ ] **Traspaso 2026-09-30 (rama `refactor-panel-web`).** Estado para la sesión que
+- [x] **Traspaso 2026-09-30 (rama `refactor-panel-web`).** Estado para la sesión que
+  *Descartado 2026-12-09: no aplica en Lattis Offline (rama del panel web).*
   sigue. Producción (`xidaepyaljzkpbsxrqsm`) no se tocó: sólo consultas de lectura.
   Todo lo de arriba fechado 2026-09-30 está aplicado y probado sólo en staging
   (`pmrytjktlyiuikxuuxpr`). Queda, en este orden:
@@ -270,7 +280,8 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
     (`lote_00`..`lote_04`, `fix_orden_esquema_private_antes_de_hora`) y cambios de
     otras ramas (`rutas_documento_tramo_viaje*`, `rediseno_visitas_*`,
     `optimiza_rls_e_indices_de_visitas`, `crea/revierte_personas_vetadas`).
-- [ ] **Dos objetos de producción que no están en ninguna migración** (hallado
+- [x] **Dos objetos de producción que no están en ninguna migración** (hallado
+  *Descartado 2026-12-09: no aplica en Lattis Offline (objetos de la base de producción de Supabase).*
   2026-09-30 al aplicar el repo en limpio). No afectan a producción, que ya los tiene,
   pero una base nueva armada sólo desde el repo falla sin ellos:
   - La política `"dispositivos reciben broadcast de su sitio"` sobre
@@ -305,7 +316,8 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
     aplicó desde el SQL Editor y no quedó anotada).
   - [ ] Probar con equipos reales (dos unidades) con builds de diagnóstico.
   - [ ] Producción: con aprobación del usuario, junto con el resto de la rama.
-- [ ] **Auditoría (`auditoria_cambios`/`gafetes_incidentes`) no se sincroniza
+- [x] **Auditoría (`auditoria_cambios`/`gafetes_incidentes`) no se sincroniza
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay sincronización).*
   entre dispositivos (hallazgo 2026-09-17, sin implementar).** Hoy las dos
   tablas son puramente locales -- no aparecen en `src/nube/sincronizacion.rs`
   ni tienen espejo en `supabase/migrations/` (`gafetes_incidentes` lo dice
@@ -384,10 +396,12 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
   antes de tocar código (falta: quién puede vetar/desvetar, si sincroniza
   a la nube igual que el resto de catálogos, y si reemplaza o convive con
   `contratista.tiene_acceso`).
-- [ ] **Revisar bucket público `historial-web`.** Está documentado como público, vacío y
+- [x] **Revisar bucket público `historial-web`.** Está documentado como público, vacío y
+  *Descartado 2026-12-09: no aplica en Lattis Offline (bucket de la nube).*
   sin referencias en código. Confirmar si es vestigio; si no se usa, eliminarlo desde
   Supabase.
-- [ ] **Entrega de la clave de SQLCipher vía Supabase Vault, con envelope
+- [x] **Entrega de la clave de SQLCipher vía Supabase Vault, con envelope
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay Supabase Vault; la clave vive con DPAPI).*
   encryption (discutido 2026-09-12, sin implementar).** Sigue abierto el
   problema de `docs/decisiones-tecnicas.md` ("DPAPI insuficiente contra IT
   del cliente" -- ver memoria de sesión "Cifrado en reposo"): un admin con
@@ -597,11 +611,13 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
 
 ## Panel web y modelo multi-sitio
 
-- [ ] **Pulir paneles web existentes.** Mejorar historial y administración del panel
+- [x] **Pulir paneles web existentes.** Mejorar historial y administración del panel
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay panel web).*
   desplegado; alcance visual y funcional pendiente de definir.
 - [ ] **Revisar roles y permisos Root/Administrador/Operador.** El modelo actual está en
   `domain::autorizacion`; falta decidir si las reglas coinciden con el uso real.
-- [ ] **Actualizar `feat/analisis-syncfusion` antes de mergearla.** Todavía llama a la
+- [x] **Actualizar `feat/analisis-syncfusion` antes de mergearla.** Todavía llama a la
+  *Descartado 2026-12-09: no aplica en Lattis Offline (rama del panel web).*
   función SQL `panel_crear_contratista`, que la migración
   `20261004170000_alta_de_contratistas_por_edge_function.sql` borró en producción el
   2026-10-06. Tiene que crear contratistas con la Edge Function `admin-crear-contratista`.
@@ -655,7 +671,8 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
   Fuera de alcance todavía: TUI (`PreparacionIngreso::activo_en_otro_sitio` existe en el
   núcleo y `src/tui/nuevo_ingreso/state.rs` ya respeta el campo si algún día se completa,
   pero nadie se lo llena ahí -- la TUI no tiene su propio chequeo remoto conectado).
-- [ ] **Reagregar el alta de contratista en mobile, con OCR opcional (pedido
+- [x] **Reagregar el alta de contratista en mobile, con OCR opcional (pedido
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay app móvil).*
   2026-09-11).** El menú "+" de altas (contratista/empresa/usuario) se sacó de mobile el
   2026-09-06 al limitar la app a "sólo registros rápidos + historial" (ver
   `PantallaPrincipal.kt`, comentario de cabecera, y `mobile/android/arquitectura.md`).
@@ -722,13 +739,15 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
   (`TarjetaActivo`) o el mismo ícono (`IconoOtroEquipo`) y el mismo diálogo de
   salida que contratistas.
 
-- [ ] **Número de versión en el login de la app móvil -- pedido del usuario
+- [x] **Número de versión en el login de la app móvil -- pedido del usuario
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay app móvil).*
   2026-10-03.** Mostrar la versión (`versionName`, ej. "v1.4.4") en la
   pantalla de login, con fuente chica y discreta: centrada abajo o en una
   esquina. Sirve para saber de un vistazo qué versión tiene cada teléfono
   sin entrar a Ajustes de Android.
 
-- [ ] **`cargo ndk` para `mobile/rust-core` no compila localmente en Windows
+- [x] **`cargo ndk` para `mobile/rust-core` no compila localmente en Windows
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay app móvil).*
   con el motor real (`cifrado-sqlite3mc`, default) -- hallazgo 2026-09-15.**
   El cross-compile de OpenSSL vendorizado (que arrastra `sqlite3mc` vía
   `openssl-sys`) para `aarch64-linux-android` falla en esta máquina: primero
@@ -744,7 +763,8 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
   problema** (23s, sin tocar OpenSSL) -- sirve para probar UI/diseño rápido
   en el dispositivo real, pero esa base queda SIN CIFRAR: nunca usar ese
   `.so` para un APK que vaya a manejar datos reales.
-- [ ] **Extender el aviso "no existe en el catálogo" (texto rojo bajo el
+- [x] **Extender el aviso "no existe en el catálogo" (texto rojo bajo el
+  *Descartado 2026-12-09: no aplica en Lattis Offline (app móvil).*
   campo) a los demás buscadores de la app móvil (hallazgo 2026-09-19,
   pedido explícito del usuario).** Hoy sólo lo tienen "N.º de ruta"
   (`PasoDocumentoRuta`) y "Vehículo" (`PasoVehiculo`, ambos en
@@ -754,7 +774,8 @@ aspiracional -- lo que sigue sin marcar todavía no corrió.
   texto tipeado no matchea ninguna fila. Definir primero si aplica a los
   no-bloqueantes (ahí "sin coincidencias" no es un error -- el texto
   libre igual es válido) antes de copiar el patrón sin más.
-- [ ] **Mobile muestra errores crudos de nube/sincronización, sin traducir
+- [x] **Mobile muestra errores crudos de nube/sincronización, sin traducir
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay app móvil ni nube).*
   (hallazgo 2026-09-12).** Desktop redacta todo error de `nube`/`sync` a
   mensajes amigables (`mensaje_nube`/`mensaje_sincronizacion` en
   `src/mensajes.rs`), pero `mobile/rust-core/src/lib.rs` nunca adoptó ese
@@ -774,7 +795,8 @@ Revisado contra código el 2026-09-08. Evidencia principal:
 `PantallaEscanearCedula.kt` y pruebas unitarias dirigidas en verde para parser,
 estabilizador y clasificador.
 
-- [ ] **Extracción de DIMEX/licencia sin confirmar contra texto OCR real.**
+- [x] **Extracción de DIMEX/licencia sin confirmar contra texto OCR real.**
+  *Descartado 2026-12-09: no aplica en Lattis Offline (OCR del lector móvil).*
   Las regex de `extraerDimex`/`extraerLicencia` están probadas contra texto
   sintético inventado, no contra una lectura real de ML Kit -- el usuario
   reportó que la clasificación anda al toque pero la extracción del número
@@ -833,6 +855,19 @@ estabilizador y clasificador.
 
 ## Escritorio, Tauri y empaquetado
 
+- [ ] **El manual de Ayuda (F1) todavía describe la versión en línea (hallazgo
+  2026-12-09).** `docs/manual/` entra entero al programa (`desktop/src/ayuda/contenido.ts`).
+  Sobran `escritorio/vincular-equipo.md`, `equipo-retirado-o-sesion-cerrada.md`,
+  `ingreso-activo-en-otro-sitio.md`, `trabajar-sin-internet.md` y las carpetas `movil/` y
+  `panel/`; otras páginas mencionan nube, sincronización u otros sitios. Faltan procesos
+  de Primer arranque, Usuarios, Funciones, Respaldos, Personal KOF y recuperación de
+  Root. Revisar contra los textos reales de cada pantalla y mantener verdes las pruebas
+  de `desktop/src/ayuda/manual.test.ts`.
+- [ ] **Fotos de carné PRAIND de los datos importados (hallazgo 2026-12-09).** La
+  importación trae `praind_foto` (la ruta en R2) pero no la imagen, así que los
+  contratistas importados quedan sin foto hasta cargarla a mano. Decidir si se hace una
+  descarga única de las imágenes (lista en `fotos_praind.jsonl` de la exportación) para
+  meterlas en `carnes_praind_guardados` durante la importación.
 - [ ] **Marcar perdido/resolver no existe todavía para gafetes de Proveedor
   (hallazgo 2026-09-17).** `GafeteServiceError`/`AppCore` sólo exponen
   `marcar_gafete_perdido_contratista`/`marcar_gafete_perdido_visita` -- no
@@ -980,7 +1015,8 @@ estabilizador y clasificador.
   encontró ningún caso real de eso en la pasada.
 - [x] **Respaldo manual y exportación de historial dejaron de congelar la UI.**
 - [x] **Frame de transición entre vistas descartado.** La navegación se conserva inmediata.
-- [ ] **Cachear en Cloudflare para `web/` y `web-visitas/` (2026-09-18,
+- [x] **Cachear en Cloudflare para `web/` y `web-visitas/` (2026-09-18,
+  *Descartado 2026-12-09: no aplica en Lattis Offline (no hay `web/` ni `web-visitas/`).*
   pedido explícito -- asumir que los visitantes tienen conexión mala).**
   Ambas webs corren en Cloudflare Pages. Capas posibles, de menor a mayor
   esfuerzo:
@@ -999,7 +1035,8 @@ estabilizador y clasificador.
 
 ## Roadmap fuera del alcance actual
 
-- [ ] **Rutas en pausa -- no tocar hasta decidir su futuro.** La entrada
+- [x] **Rutas en pausa -- no tocar hasta decidir su futuro.** La entrada
+  *Descartado 2026-12-09: no aplica en Lattis Offline (rutas retiradas del núcleo (commit 09ffcc72)).*
   "Rutas" y "Catálogo de rutas" está oculta en el menú de escritorio y de
   móvil (`Sidebar.tsx` / `PantallaPrincipal.kt`); la funcionalidad sigue
   compilada y activa por debajo (comandos Tauri, pantallas React,

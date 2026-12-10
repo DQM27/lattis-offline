@@ -68,7 +68,7 @@ where
     /// Igual que [`Self::autenticar`], pero además devuelve si el hash que
     /// acaba de verificar era una contraseña TEMPORAL todavía cacheada
     /// (`Usuario::password_temporal_cacheada`) -- necesario para que un
-    /// login LOCAL (sin pasar por Supabase Auth) siga exigiendo el cambio
+    /// login siga exigiendo el cambio
     /// de contraseña en vez de devolver siempre `false` como si la
     /// contraseña verificada ya fuera definitiva. Ver
     /// `CandidatoAutenticacion::debe_cambiar_password` y el hallazgo de
@@ -88,8 +88,7 @@ where
     /// contraseña. El llamador decide dónde y cuándo correr `verificar_password` sobre el
     /// hash devuelto (por ejemplo, en un hilo aparte).
     ///
-    /// Sin nube, la contraseña local es la única: nunca vence (Lattis en
-    /// línea la aceptaba sólo 24 h desde el último login contra Supabase).
+    /// La contraseña local es la única y nunca vence.
     pub fn buscar_candidato(
         &self,
         cedula: &str,
@@ -122,41 +121,12 @@ where
             debe_cambiar_password: usuario.password_temporal_cacheada,
         })
     }
-
-    /// Resuelve identidad/rol/estado local de `cedula` SIN verificar
-    /// contraseña -- para cuando esa verificación ya pasó por otro lado
-    /// (Supabase Auth, ver `nube::auth_supabase::login` y
-    /// docs/planes-implementados/plan-autenticacion-supabase-auth.md). A diferencia de
-    /// `buscar_candidato`, acá `SIN_PASSWORD_LOCAL` NO es un error: es
-    /// justo el estado esperado de cualquier usuario sincronizado, que ya
-    /// no fija contraseña local nunca (ese camino queda reservado sólo
-    /// para ROOT del arranque inicial).
-    pub fn resolver_identidad_local(
-        &self,
-        cedula: &str,
-    ) -> Result<UsuarioSesion, AutenticacionError> {
-        let usuario = self
-            .usuarios
-            .buscar_por_cedula(cedula.trim())?
-            .ok_or(AutenticacionError::CredencialesInvalidas)?;
-
-        if !usuario.activo {
-            return Err(AutenticacionError::UsuarioInactivo);
-        }
-
-        Ok(UsuarioSesion {
-            id: usuario.id,
-            cedula: usuario.cedula,
-            nombre: usuario.nombre,
-            rol: usuario.rol,
-        })
-    }
 }
 
 /// Verifica `password` contra un candidato ya resuelto por `buscar_candidato`.
 /// Función libre (no depende de `&self`/repositorio) a propósito: la usa tanto
-/// `autenticar` como el hilo aparte que arma la TUI para correr Argon2 sin
-/// bloquear la UI — antes ese hilo copiaba a mano el mismo `match` de aquí.
+/// `autenticar` como el hilo aparte del escritorio que corre Argon2 sin
+/// bloquear la interfaz.
 pub fn verificar_candidato(
     candidato: CandidatoAutenticacion,
     password: &str,

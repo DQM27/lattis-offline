@@ -6,33 +6,18 @@ pub struct Usuario {
     pub password_hash: String,
     pub rol: RolUsuario,
     pub activo: bool,
-    /// `None` -- el default de siempre -- significa que `password_hash` (si
-    /// es real, no `SIN_PASSWORD_LOCAL`) es permanente: no vence nunca, ROOT
-    /// y cualquier cuenta local de antes de la migración a Supabase Auth
-    /// (ver `docs/planes-implementados/plan-autenticacion-supabase-auth.md`)
-    /// siguen funcionando así, sin cambios.
-    ///
-    /// `Some(marca)` marca en cambio un hash CACHEADO tras un login online
-    /// exitoso contra Supabase (usuario global, Administrador/Operador) --
-    /// ver `docs/decisiones-tecnicas.md`, entrada 2026-09-18. Ese hash sólo
-    /// es válido por 24h desde `marca` (`AutenticacionService::buscar_candidato`
-    /// lo rechaza pasado ese tope, aunque la contraseña sea correcta):
-    /// existe para poder operar sin internet ante un corte, acotado a una
-    /// ventana conocida en vez de dejarlo indefinido. Texto UTC serializado
-    /// con `crate::tiempo::serializar_utc`/`parsear_utc`, igual que el resto
-    /// de las marcas de tiempo de este crate (`catalogo_actualizado_hasta`,
-    /// etc.) -- nunca un timestamp crudo del sistema operativo sin corregir.
+    /// Heredado de la versión en línea (migración 48), donde marcaba un hash
+    /// cacheado tras un login contra la nube. En Lattis Offline siempre es
+    /// `None`: la contraseña local es la única y no vence. La columna se
+    /// conserva para no reescribir bases existentes.
     pub password_hash_confirmado_en: Option<String>,
-    /// Sólo tiene sentido junto con `password_hash_confirmado_en`
-    /// (`Some`): `true` cuando el hash que se cacheó ahí todavía era una
-    /// contraseña TEMPORAL (`debe_cambiar_password` en `true` al momento
-    /// del login online que lo cacheó, ver `AppCore::cachear_password_local`)
-    /// que la persona nunca llegó a cambiar antes de quedarse sin
-    /// internet. `AutenticacionService::buscar_candidato` lo propaga en
-    /// `CandidatoAutenticacion::debe_cambiar_password` para que un login
-    /// sin conexión siga exigiendo el cambio en vez de dejarlo pasar --
-    /// hallazgo de auditoría 2026-09-24 (MV-01/DF-03). Un cambio de
-    /// contraseña real (`actualizar_password`) siempre lo vuelve a `false`.
+    /// `true` cuando `password_hash` es una clave TEMPORAL (alta de usuario,
+    /// reseteo administrativo, importación o recuperación de Root) que la
+    /// persona todavía no cambió. `AutenticacionService::buscar_candidato`
+    /// lo propaga en `CandidatoAutenticacion::debe_cambiar_password` para
+    /// exigir el cambio al entrar. Un cambio de contraseña real
+    /// (`actualizar_password`) siempre lo vuelve a `false`. (El nombre viene
+    /// de la versión en línea; se conserva por la columna.)
     pub password_temporal_cacheada: bool,
 }
 
