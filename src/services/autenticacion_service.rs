@@ -2,7 +2,7 @@ use crate::database::repositories::usuario_repository::UsuarioRepository;
 use crate::models::usuario::RolUsuario;
 
 use super::error::AutenticacionError;
-use super::password::{SIN_PASSWORD_LOCAL, verificar_password};
+use super::password::{SIN_PASSWORD_LOCAL, igualar_tiempo_de_rechazo, verificar_password};
 
 /// Identidad autenticada que puede cruzar hacia aplicación/presentación sin exponer el hash.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,7 +78,14 @@ where
         cedula: &str,
         password: &str,
     ) -> Result<(UsuarioSesion, bool), AutenticacionError> {
-        let candidato = self.buscar_candidato(cedula)?;
+        let candidato = match self.buscar_candidato(cedula) {
+            Ok(candidato) => candidato,
+            Err(AutenticacionError::CredencialesInvalidas) => {
+                igualar_tiempo_de_rechazo(password);
+                return Err(AutenticacionError::CredencialesInvalidas);
+            }
+            Err(error) => return Err(error),
+        };
         let debe_cambiar_password = candidato.debe_cambiar_password;
         let sesion = verificar_candidato(candidato, password)?;
         Ok((sesion, debe_cambiar_password))

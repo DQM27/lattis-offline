@@ -5,7 +5,7 @@
 use control_acceso::mensajes::mensaje_usuario;
 use control_acceso::services::autenticacion_service::{UsuarioSesion, verificar_candidato};
 use control_acceso::services::error::{AutenticacionError, UsuarioServiceError};
-use control_acceso::services::password::generar_hash;
+use control_acceso::services::password::{generar_hash, igualar_tiempo_de_rechazo};
 use control_acceso::services::usuario_service::CrearRootInicialInput;
 
 use crate::estado::GuiState;
@@ -85,7 +85,18 @@ pub fn login(
     password: String,
     state: tauri::State<GuiState>,
 ) -> Result<ResultadoLogin, ErrorLogin> {
-    let candidato = state.core().buscar_candidato_autenticacion(&cedula)?;
+    // El guard del núcleo se suelta al terminar esta sentencia: la
+    // verificación de relleno de una cédula inexistente corre sin candado,
+    // igual que la real.
+    let busqueda = state.core().buscar_candidato_autenticacion(&cedula);
+    let candidato = match busqueda {
+        Ok(candidato) => candidato,
+        Err(AutenticacionError::CredencialesInvalidas) => {
+            igualar_tiempo_de_rechazo(&password);
+            return Err(AutenticacionError::CredencialesInvalidas.into());
+        }
+        Err(error) => return Err(error.into()),
+    };
     let debe_cambiar_password = candidato.debe_cambiar_password;
     let sesion = verificar_candidato(candidato, &password)?;
     state.iniciar_sesion(sesion.clone());

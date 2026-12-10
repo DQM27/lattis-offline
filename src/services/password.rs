@@ -67,9 +67,35 @@ pub fn verificar_password(password: &str, hash: &str) -> Result<bool, PasswordEr
     }
 }
 
+/// Hash de relleno con los parámetros de `Argon2::default()` (los mismos de
+/// [`generar_hash`]), de una clave al azar que nadie conoce. Se calcula una
+/// sola vez por proceso, la primera vez que hace falta.
+static HASH_DE_RELLENO: std::sync::LazyLock<Option<String>> =
+    std::sync::LazyLock::new(|| generar_hash(&generar_clave_temporal()).ok());
+
+/// Gasta en una cédula que no existe el mismo tiempo que una verificación
+/// real de Argon2, para que la demora de la respuesta no delate qué cédulas
+/// tienen cuenta (sin esto, una cédula inexistente se rechazaba al instante y
+/// una existente tardaba lo que tarda Argon2). El resultado se descarta:
+/// quien llama responde igual "credenciales inválidas".
+pub fn igualar_tiempo_de_rechazo(password: &str) {
+    if let Some(hash) = HASH_DE_RELLENO.as_deref() {
+        let _ = verificar_password(password, hash);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_hash_de_relleno_es_un_hash_real_que_no_acepta_nada_conocido() {
+        let hash = HASH_DE_RELLENO.as_deref().expect("hash de relleno");
+        assert!(validar_formato_hash(hash).is_ok());
+        assert_eq!(verificar_password("", hash).ok(), Some(false));
+        assert_eq!(verificar_password("123456", hash).ok(), Some(false));
+        igualar_tiempo_de_rechazo("cualquiera");
+    }
 
     #[test]
     fn la_clave_temporal_tiene_el_largo_y_el_alfabeto_esperados() {
