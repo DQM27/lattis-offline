@@ -10,7 +10,6 @@ export type Permiso =
   | "activarEmpresa"
   | "verAuditoria"
   | "personalKof"
-  | "cargarCarnePraind"
   | "usuarios"
   | "funciones";
 

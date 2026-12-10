@@ -856,14 +856,21 @@ estabilizador y clasificador.
 ## Escritorio, Tauri y empaquetado
 
 - [ ] **El manual de Ayuda (F1) todavía describe la versión en línea (hallazgo
-  2026-12-09).** `docs/manual/` entra entero al programa (`desktop/src/ayuda/contenido.ts`).
+  2026-12-09).** Mientras tanto la sección está oculta: fuera del menú, sin F1 y sin
+  rama en el render de `desktop/src/App.tsx` (la pantalla `pantallas/Ayuda.tsx` y
+  `desktop/src/ayuda/` siguen en el código; al reponerla, `docs/manual/` vuelve a
+  entrar entero al programa vía `desktop/src/ayuda/contenido.ts`).
   Sobran `escritorio/vincular-equipo.md`, `equipo-retirado-o-sesion-cerrada.md`,
   `ingreso-activo-en-otro-sitio.md`, `trabajar-sin-internet.md` y las carpetas `movil/` y
   `panel/`; otras páginas mencionan nube, sincronización u otros sitios. Faltan procesos
   de Primer arranque, Usuarios, Funciones, Respaldos, Personal KOF y recuperación de
   Root. Revisar contra los textos reales de cada pantalla y mantener verdes las pruebas
   de `desktop/src/ayuda/manual.test.ts`.
-- [ ] **Fotos de carné PRAIND de los datos importados (hallazgo 2026-12-09).** La
+- [x] **Fotos de carné PRAIND de los datos importados (hallazgo 2026-12-09).**
+  *Descartado 2026-12-09: se quitó el carné PRAIND de la app (detalles con foto,
+  columna «Foto PRAIND» y carga de imagen); Contratistas vuelve a la edición clásica.
+  Las columnas `praind_foto` y `carnes_praind_guardados` quedan en la base por las
+  migraciones, sin uso.* La
   importación trae `praind_foto` (la ruta en R2) pero no la imagen, así que los
   contratistas importados quedan sin foto hasta cargarla a mano. Decidir si se hace una
   descarga única de las imágenes (lista en `fotos_praind.jsonl` de la exportación) para

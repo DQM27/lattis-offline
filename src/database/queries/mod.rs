@@ -1,4 +1,3 @@
-pub mod carnes_praind;
 pub mod contratistas;
 pub mod empresas;
 pub mod funciones;

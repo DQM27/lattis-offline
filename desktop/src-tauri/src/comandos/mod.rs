@@ -53,7 +53,6 @@ pub mod historial;
 pub mod importacion;
 pub mod ingresos;
 pub mod personal_kof;
-pub mod praind;
 pub mod proveedores;
 pub mod respaldos;
 pub mod usuarios;

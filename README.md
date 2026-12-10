@@ -17,10 +17,11 @@ firmadas desde GitHub Releases (ver
   (`Alt+C`) y gafetes provisionales KOF (`Alt+K`), con sus salidas.
 - **Activos**: quién está adentro ahora y cuánto tiempo lleva.
 - **Historial**: movimientos por tipo, con exportación a `.xlsx` del filtro vigente.
-- **Contratistas**, **Empresas** y **Gafetes**: alta, edición, búsqueda, carné PRAIND
-  y conteo físico de gafetes.
-- **Ayuda** (`F1`): el manual de [`docs/manual/`](docs/manual/), incluido en el
-  programa.
+- **Contratistas**, **Empresas** y **Gafetes**: alta, edición, búsqueda y conteo
+  físico de gafetes.
+
+La sección **Ayuda** (`F1`, el manual de [`docs/manual/`](docs/manual/)) está oculta
+hasta actualizar el manual a esta versión.
 
 ### Administración (Administrador y Root)
 
