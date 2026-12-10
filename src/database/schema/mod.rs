@@ -948,7 +948,7 @@ fn aplicar_migracion_50(connection: &Connection) -> Result<(), SchemaError> {
 /// Columna nueva para distinguir un hash CACHEADO (`password_hash_confirmado_en`
 /// no nulo) que corresponde a una contraseña TEMPORAL todavía sin cambiar
 /// (`debe_cambiar_password` en `true` cuando se cacheó, ver
-/// `AppCore::cachear_password_local`) de uno que ya es la contraseña real
+/// `AppCore::cachear_password_local`, ya retirada) de uno que ya es la contraseña real
 /// del usuario. Hallazgo de auditoría 2026-09-24 (MV-01/DF-03): antes de
 /// esta columna, un login online con la contraseña temporal la dejaba
 /// cacheada igual que cualquier otra, y el siguiente login sin conexión

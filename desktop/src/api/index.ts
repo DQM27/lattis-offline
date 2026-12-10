@@ -9,7 +9,6 @@ export * from "./auditoria";
 export * from "./autenticacion";
 export * from "./comun";
 export * from "./contratistas";
-export * from "./praind";
 export * from "./empresas";
 export * from "./exportacion";
 export * from "./gafetes";

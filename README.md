@@ -1,51 +1,64 @@
-# Control de acceso
+# Lattis Offline
 
-Aplicación local en Rust para administrar empresas, contratistas, usuarios e ingresos y
-salidas de una instalación. SQLite es la fuente de verdad; los repositorios persisten,
-los servicios orquestan casos de uso y el dominio contiene reglas puras.
+Aplicación de escritorio para Windows que controla los ingresos y salidas de una
+instalación: contratistas, proveedores, visitas autorizadas por correo y gafetes
+provisionales del Personal KOF. Funciona **sin internet**: todo vive en una base SQLite
+cifrada en el propio equipo, sin servidor, nube ni otros dispositivos.
+
+El único uso opcional de la red es **Buscar actualización**, que descarga versiones
+firmadas desde GitHub Releases (ver
+[`docs/actualizaciones-escritorio.md`](docs/actualizaciones-escritorio.md)).
 
 ## Funciones
 
 ### Operación diaria (todos los roles)
 
-- **Nuevo ingreso**: registra la entrada de un contratista.
-- **Ingresos activos**: quién está actualmente dentro de la instalación.
-- **Historial**: consulta de movimientos de entrada y salida. Alterna con `F3` entre
-  Línea de tiempo y tabla Clásica; `F5` exporta a `.xlsx` todos los movimientos del
-  filtro vigente (no solo la página visible).
-- **Contratistas** / **Empresas**: alta, edición y búsqueda. La búsqueda textual es
-  indexada (FTS5) a partir de tres caracteres, insensible a mayúsculas y diacríticos.
-- **Cambiar mi contraseña**.
+- **Ingresos**: contratistas (`Ctrl+N`), proveedores (`Alt+P`), visitas por correo
+  (`Alt+C`) y gafetes provisionales KOF (`Alt+K`), con sus salidas.
+- **Activos**: quién está adentro ahora y cuánto tiempo lleva.
+- **Historial**: movimientos por tipo, con exportación a `.xlsx` del filtro vigente.
+- **Contratistas**, **Empresas** y **Gafetes**: alta, edición, búsqueda y conteo
+  físico de gafetes.
+
+La sección **Ayuda** (`F1`, el manual de [`docs/manual/`](docs/manual/)) está oculta
+hasta actualizar el manual a esta versión.
 
 ### Administración (Administrador y Root)
 
-- **Usuarios**: alta, edición, activación/desactivación y reseteo de contraseña de
-  otros usuarios. Los usuarios se desactivan, nunca se eliminan, para conservar las
-  referencias del historial.
-- **Auditoría**: consulta de cambios en campos críticos de contratistas.
+- **Usuarios**: alta, edición, activación y claves temporales. Root administra a
+  cualquiera; Administrador, sólo a Operadores. Los usuarios se desactivan, nunca se
+  eliminan, para conservar las referencias del historial.
+- **Personal KOF**, acceso de contratistas y activación de empresas.
+- **Auditoría**: cambios en campos críticos y eventos de seguridad.
 
-### Solo Root
+### Sólo Root (Sistema)
 
-- **Respaldos**: crear, validar, exportar y restaurar copias de la base de datos desde
-  la propia TUI. Además de los respaldos manuales, se genera uno automático por día a
-  partir de la 01:00 (hora Costa Rica); si falla, la app avisa en vez de descartarlo en
-  silencio.
-
-### Recuperación de contraseña de ROOT
-
-Con ROOT unificado a la misma identidad que gestiona el panel administrativo web
-(Supabase Auth), resetear la contraseña de un ROOT que la olvidó pasa por ese panel
-(`admin-reset-password-usuario`), no por la app de escritorio ni por un flag de
-línea de comandos -- ver `docs/decisiones-tecnicas.md`, entrada 2026-09-12. La app
-no tiene ni TUI ni CLI propios (esa capa se retiró; ver esa misma entrada).
+- **Funciones**: encender o apagar funciones opcionales.
+- **Respaldos**: copias cifradas manuales y diarias, retención, copia a USB, revisión y
+  restauración (ver [Respaldos](#respaldos)).
+- **Importar datos de la versión en línea**: primera carga, una sola vez, sobre una base
+  sin datos operativos (ver [`src/importacion/nube.rs`](src/importacion/nube.rs)).
 
 ### Roles
 
-| | Operación diaria | Usuarios / Auditoría | Respaldos |
+| | Operación diaria | Usuarios / Auditoría | Sistema |
 |---|:---:|:---:|:---:|
 | Operador | Sí | No | No |
-| Administrador | Sí | Sí | No |
+| Administrador | Sí | Sí (sólo Operadores) | No |
 | Root | Sí | Sí | Sí |
+
+## Primer arranque y acceso
+
+Con la base vacía, la app pide crear el **superusuario Root**. Al crearlo se genera la
+**clave de recuperación** de los respaldos, que hay que anotar en papel: es lo único que
+permite restaurar respaldos en otro equipo y recuperar el acceso de Root.
+
+Las contraseñas son locales (Argon2) y no vencen. Las claves temporales (alta de usuario,
+reseteo, importación o recuperación) obligan a cambiarlas al entrar.
+
+Si nadie con rol Root puede entrar, se recupera el acceso por línea de comandos con
+`--recuperar-root` y la clave de recuperación (ver
+[`docs/recuperar-acceso-root.md`](docs/recuperar-acceso-root.md)).
 
 ## Reglas principales
 
@@ -60,106 +73,96 @@ no tiene ni TUI ni CLI propios (esa capa se retiró; ver esa misma entrada).
 Personal de ruta es una característica del contratista, no un tipo de ingreso. Un gafete
 ausente se persiste como `NULL` y se presenta como `S/G` (sin gafete).
 
-## Desarrollo y verificación
+## Datos en el equipo
 
-```text
-cargo check
-cargo test
-cargo test --features dev-auth
-cargo clippy --all-targets
-```
+| Qué | Dónde |
+|---|---|
+| Base cifrada (`control_acceso.db`) | `%LOCALAPPDATA%\LattisOffline\` |
+| Respaldos | `%LOCALAPPDATA%\LattisOffline\respaldos\` |
+| Llave de la base (`db_key.dat`, DPAPI) | `%APPDATA%\LattisOffline\` |
+| Clave de recuperación (`respaldo_key.dat`, DPAPI) | `%APPDATA%\LattisOffline\` |
 
-La feature `dev-auth` está deshabilitada por defecto y solo crea una identidad de
-navegación en memoria. No escribe en SQLite ni contiene credenciales conocidas. Esa
-identidad no es un actor válido para operaciones auditadas porque su ID no satisface las
-claves foráneas de ingreso y salida; para esas operaciones debe seleccionarse o
-autenticarse un usuario persistido en una base de desarrollo separada.
+La carpeta es distinta de la de Lattis en línea (`ControlAcceso`) a propósito, para que
+las dos versiones no compartan base. La variable `LATTIS_OFFLINE_DB` permite una
+sobreescritura técnica de la ruta de la base (debe ser absoluta).
 
-Los usuarios se desactivan, no se eliminan, para conservar las referencias históricas.
+La base usa SQLite3 Multiple Ciphers (ChaCha20-Poly1305). Las llaves viven en
+`%APPDATA%`, separadas de la base, para que un evento que borre `%LOCALAPPDATA%` no se
+lleve también la llave.
+
+### Respaldos
+
+Se genera uno automático por día y se pueden crear a mano, copiar a una memoria USB,
+revisar y restaurar. Van cifrados con la clave de recuperación: el equipo guarda una
+copia con DPAPI para que el respaldo diario no pida nada, pero en otro equipo un
+respaldo sólo abre con la clave anotada en papel. Restaurar lo puede hacer Root, o
+cualquiera desde la primera pantalla de una instalación nueva (sin usuarios).
 
 ## Persistencia y tiempo
 
-El esquema evoluciona mediante migraciones secuenciales y `PRAGMA user_version`. La
-versión solo cambia después de completar la migración dentro de una transacción.
+El esquema evoluciona mediante migraciones secuenciales y `PRAGMA user_version`; la
+versión sólo cambia después de completar la migración dentro de una transacción.
 
 El reloj de aplicación usa la zona IANA `America/Costa_Rica` para reglas de calendario,
 filtros y presentación. Los movimientos se manejan internamente como instantes UTC y se
 persisten en formato canónico `YYYY-MM-DDTHH:MM:SSZ`; la zona configurada en Windows no
-cambia su significado. La migración de esquema convierte las fechas locales anteriores
-a UTC. Si el reloj del equipo retrocede respecto al último movimiento, la aplicación
-rechaza nuevas entradas o salidas hasta corregirlo.
+cambia su significado. Si el reloj del equipo retrocede respecto al último movimiento,
+la aplicación rechaza nuevas entradas o salidas hasta corregirlo.
 
-El historial devuelve el total y las filas de cada página dentro de la misma lectura de
-SQLite. La primera página fija además un corte por ID que se conserva durante la
-navegación, para que los movimientos nuevos no desplacen ni dupliquen filas.
+La búsqueda textual usa índices SQLite FTS5 con tokenizer `trigram` para contratistas,
+empresas y usuarios: desde tres caracteres es indexada e insensible a mayúsculas y
+diacríticos.
 
-Historial alterna con `F3` entre Línea de tiempo y la tabla Clásica. `F5` abre la
-selección de columnas y luego solicita la ruta para exportar todos los movimientos del
-filtro vigente a un archivo `.xlsx`; la paginación visible no recorta la exportación. El
-archivo se publica sólo después de generarse por completo y nunca reemplaza otro archivo
-existente silenciosamente.
+La creación del Root inicial y la protección del último Root activo se ejecutan en
+transacciones `IMMEDIATE`, de modo que la lectura de la condición y su escritura son una
+sola operación atómica.
 
-La creación del ROOT inicial y la protección del último ROOT activo se ejecutan mediante
-transacciones SQLite `IMMEDIATE`, de modo que la lectura de la condición y su escritura
-son una sola operación atómica incluso con varios escritores.
-
-## Arquitectura de arranque
+## Arquitectura
 
 ```text
-TUI → AppCore → Services / Queries → Repositories → SQLite
+Interfaz React (desktop/src)
+  → comandos Tauri (desktop/src-tauri)
+    → AppCore (src/application) → Services / Queries → Repositories → SQLite
 ```
 
-`AppCore` posee la única conexión de la aplicación y compone repositorios y servicios
-temporales para cada caso de uso; no contiene reglas de negocio. En Windows, la ruta
-productiva es `%LOCALAPPDATA%\ControlAcceso\control_acceso.db`; el directorio se crea
-automáticamente y no requiere permisos de administrador. La variable
-`CONTROL_ACCESO_DB` permite una sobreescritura técnica, pero debe contener una ruta
-absoluta. No se ofrece una selección de ubicación en la interfaz para evitar bases
-duplicadas o archivos SQLite en carpetas sincronizadas o de red.
+- [`src/`](src/): núcleo en Rust (`control_acceso`). `AppCore` posee la única conexión
+  y compone repositorios y servicios para cada caso de uso; las reglas puras viven en
+  `domain` y en el crate [`reglas/`](reglas/).
+- [`desktop/src-tauri/`](desktop/src-tauri/): backend Tauri (llaves DPAPI, respaldos,
+  recuperación de Root, actualizador).
+- [`desktop/src/`](desktop/src/): interfaz React + TypeScript.
+- [`sqlite3mc-vendor-lib/`](sqlite3mc-vendor-lib/): amalgamation de SQLite3MC
+  vendorizado.
 
-La búsqueda textual usa índices separados SQLite FTS5 con tokenizer `trigram` para
-contratistas, empresas y usuarios. La preparación técnica es compartida, pero cada
-consulta conserva su propio read model y nunca mezcla tipos de resultados. Desde tres
-caracteres la búsqueda es indexada e insensible a mayúsculas y diacríticos; uno o dos
-caracteres usan el `LIKE` existente, siempre limitado por la consulta correspondiente.
+## Desarrollo y verificación
 
-Si la base está vacía, el núcleo exige crear el ROOT inicial antes del login. La pantalla
-de configuración ejecuta ese caso de uso mediante `AppCore::crear_root_inicial`.
+Una vez por máquina, antes de cualquier build o test, se compila el motor SQLite
+cifrado:
 
-El [mapa de diagramas actualizado](docs/diagramas/diagramas-arquitectura.md) reúne las vistas de
-GUI, TUI, núcleo, flujos operativos y persistencia. El
-[diagrama lógico detallado](docs/diagramas/diagrama-logico.md) conserva una lectura más profunda
-del flujo interno clásico. El
-[núcleo compartido y sus consumidores](docs/diagramas/diagrama-nucleo-consumidores.md) explica la
-separación de crates entre TUI/CLI, escritorio y móvil -- quién depende de quién, y por
-qué ninguno de los dos consumidores de GUI depende del otro.
-
-[`docs/pendientes.md`](docs/pendientes.md) mantiene el listado priorizado de ajustes
-pendientes y sus criterios de finalización.
-
-La TUI para uso real se ejecuta optimizada con `cargo run --release`. `cargo run` sin
-`--release` se reserva para depuración y puede sentirse considerablemente más lento.
-Ratatui controla caracteres, espaciado, líneas y colores, pero no la fuente de la
-terminal. Para conservar la apariencia prevista se recomienda una terminal moderna con
-Cascadia Mono, Cascadia Code, JetBrains Mono o una fuente monoespaciada similar.
-
-Por la misma razón, el desempeño de refresco de la TUI depende de qué terminal la
-renderiza, no de Ratatui: [Alacritty](https://alacritty.org/) usa aceleración por GPU y
-da el mejor frame time frente a Windows Terminal o `cmd.exe`. No es un requisito — la
-TUI funciona en cualquiera — pero si se nota lag visual, cambiar de terminal antes de
-sospechar de la aplicación.
-
-### Compilación optimizada para una sola computadora
-
-El release normal ya usa optimización nivel 3, ThinLTO y una sola unidad de generación
-de código. Si el ejecutable **nunca se va a copiar a otra computadora**, se puede generar
-además una variante que habilita las instrucciones disponibles en el procesador local:
-
-```powershell
-cargo build-native
-.\target\release-native\control_acceso.exe
+```text
+cargo build --release --manifest-path sqlite3mc-vendor-lib/Cargo.toml
 ```
 
-La variante `release-native` no es portable a procesadores más antiguos. No se fuerza
-un número de hilos: Cargo ya paraleliza la compilación automáticamente y la aplicación
-mantiene serializadas las escrituras de SQLite para preservar sus garantías.
+Núcleo (raíz del repo):
+
+```text
+cargo fmt --check
+cargo clippy --all-targets
+cargo test
+cargo test --features "serde,dev-auth"
+```
+
+Escritorio:
+
+```text
+cd desktop && npm ci && npm run lint && npm run test
+cd desktop/src-tauri && cargo clippy --all-targets && cargo test
+cd desktop && npm run tauri dev
+```
+
+La feature `dev-auth` está deshabilitada por defecto y sólo crea una identidad de
+navegación en memoria. No escribe en SQLite ni contiene credenciales conocidas.
+
+[`docs/pendientes.md`](docs/pendientes.md) mantiene el listado de trabajo pendiente y
+[`docs/decisiones-tecnicas.md`](docs/decisiones-tecnicas.md), el porqué de las
+decisiones.

@@ -21,21 +21,6 @@ pub trait UsuarioRepository {
 
     fn actualizar_password(&self, id: i64, password_hash: &str) -> Result<(), DatabaseError>;
 
-    /// Ver `Usuario::password_hash_confirmado_en` -- a diferencia de
-    /// `actualizar_password` (que deja el hash como permanente, sin
-    /// vencimiento), ésta siempre graba una marca de vencimiento real.
-    /// `temporal` es el `Usuario::password_temporal_cacheada` que queda
-    /// grabado junto al hash -- `true` cuando la contraseña que se está
-    /// cacheando todavía no fue cambiada por la persona (login online con
-    /// `debe_cambiar_password` en `true`).
-    fn actualizar_password_cacheada(
-        &self,
-        id: i64,
-        password_hash: &str,
-        confirmado_en: &str,
-        temporal: bool,
-    ) -> Result<(), DatabaseError>;
-
     /// Deja `password_hash` como clave temporal: quien entre con ella tendrá
     /// que cambiarla (`password_temporal_cacheada` en `true`).
     fn fijar_password_temporal(&self, id: i64, password_hash: &str) -> Result<(), DatabaseError>;
@@ -94,9 +79,7 @@ fn rol_a_texto(rol: RolUsuario) -> &'static str {
     }
 }
 
-/// Los usuarios no se suben a la nube desde un equipo: Supabase sólo deja
-/// escribir `usuarios` a un administrador del panel web, y cada equipo los
-/// recibe al sincronizar el catálogo. Por eso no se encolan.
+/// Inserta la fila de `usuario` tal cual y devuelve su id.
 fn insertar_usuario(connection: &Connection, usuario: &Usuario) -> Result<i64, DatabaseError> {
     let uuid = generar_uuid_v4();
     connection.execute(
@@ -309,40 +292,14 @@ impl UsuarioRepository for SqliteUsuarioRepository<'_> {
     }
 
     fn actualizar_password(&self, id: i64, password_hash: &str) -> Result<(), DatabaseError> {
-        // Limpia `password_hash_confirmado_en` a propósito: un cambio de
-        // contraseña "de verdad" (ROOT/legado cambiando la suya, o un reset
-        // administrativo) siempre deja un hash permanente, nunca uno
-        // cacheado con vencimiento -- ver `Usuario::password_hash_confirmado_en`.
-        // También limpia `password_temporal_cacheada`: la contraseña que
-        // acaba de quedar activa ya no es "temporal pendiente de cambio",
-        // sea cual sea el estado que tuviera antes -- ver
-        // `Usuario::password_temporal_cacheada`. La única función que sí
-        // graba una marca real (y puede dejarlo en `true`) es
-        // `actualizar_password_cacheada`, de abajo.
+        // La contraseña que queda activa es definitiva: limpia la marca
+        // heredada `password_hash_confirmado_en` y deja de ser "temporal
+        // pendiente de cambio" (`Usuario::password_temporal_cacheada`).
         let filas = self.connection.execute(
             "UPDATE usuarios
              SET password_hash = ?1, password_hash_confirmado_en = NULL, password_temporal_cacheada = 0
              WHERE id = ?2",
             params![password_hash, id],
-        )?;
-        if filas == 0 {
-            return Err(DatabaseError::UsuarioNoEncontrado);
-        }
-        Ok(())
-    }
-
-    fn actualizar_password_cacheada(
-        &self,
-        id: i64,
-        password_hash: &str,
-        confirmado_en: &str,
-        temporal: bool,
-    ) -> Result<(), DatabaseError> {
-        let filas = self.connection.execute(
-            "UPDATE usuarios
-             SET password_hash = ?1, password_hash_confirmado_en = ?2, password_temporal_cacheada = ?3
-             WHERE id = ?4",
-            params![password_hash, confirmado_en, i64::from(temporal), id],
         )?;
         if filas == 0 {
             return Err(DatabaseError::UsuarioNoEncontrado);

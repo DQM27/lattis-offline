@@ -19,8 +19,6 @@ pub enum Operacion {
     VerAuditoria,
     /// Alta, edición y baja del Personal KOF.
     GestionarPersonalKof,
-    /// Cargar o reemplazar el carné PRAIND de un contratista.
-    CargarCarnePraind,
     /// Entrar a la administración de usuarios. A quién puede administrar lo
     /// decide [`RolUsuario::puede_gestionar`].
     GestionarUsuarios,
@@ -40,7 +38,6 @@ impl RolUsuario {
             | Operacion::ActivarDesactivarEmpresa
             | Operacion::VerAuditoria
             | Operacion::GestionarPersonalKof
-            | Operacion::CargarCarnePraind
             | Operacion::GestionarUsuarios => {
                 matches!(self, Self::Root | Self::Administrador)
             }
@@ -66,13 +63,12 @@ impl RolUsuario {
 mod tests {
     use super::*;
 
-    const RESTRINGIDAS: [Operacion; 7] = [
+    const RESTRINGIDAS: [Operacion; 6] = [
         Operacion::EditarCedulaContratista,
         Operacion::ActivarDesactivarContratista,
         Operacion::ActivarDesactivarEmpresa,
         Operacion::VerAuditoria,
         Operacion::GestionarPersonalKof,
-        Operacion::CargarCarnePraind,
         Operacion::GestionarUsuarios,
     ];
 

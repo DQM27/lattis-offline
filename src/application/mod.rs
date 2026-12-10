@@ -36,9 +36,7 @@ mod usuarios;
 
 pub mod puertos;
 pub use accesos::{AvisosPermanencia, IngresoError, ResultadoSalidas, SalidaRechazada};
-pub use catalogos::{
-    CorreccionDesdeGafete, buscar_auditoria_completo_con_conexion, buscar_auditoria_con_conexion,
-};
+pub use catalogos::{buscar_auditoria_completo_con_conexion, buscar_auditoria_con_conexion};
 pub use funciones::FuncionesError;
 pub use historial::{
     ExportarHistorialError, buscar_historial_completo_con_conexion,
