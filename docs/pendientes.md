@@ -163,9 +163,17 @@ históricos pueden seguir existiendo como contexto, pero esta lista manda.
   contra el servidor (`nube/cliente.rs`, `nube/reloj_preciso.rs`), la
   implementación del propio reloj (`tiempo.rs`) y marcas de sincronización y
   retención del historial, que no son registros del usuario.
-- [ ] **Mitigar timing attack en login local.** Si la cédula no existe,
+- [x] **Mitigar timing attack en login local.** Si la cédula no existe,
   `AutenticacionService::buscar_candidato` rechaza sin correr Argon2; usar un hash dummy
-  reduciría la diferencia de tiempo. Riesgo bajo, pero confirmado.
+  reduciría la diferencia de tiempo. Riesgo bajo, pero confirmado. *Hecho 2026-12-09:
+  `password::igualar_tiempo_de_rechazo` verifica contra un hash de relleno cuando la
+  cédula no existe, en `autenticar_con_estado` y en el comando `login` del escritorio
+  (fuera del candado del núcleo). Medido antes: 3.8 µs contra 322 ms; lo vigila
+  `una_cedula_inexistente_tarda_lo_que_una_verificacion_real`.*
+- [ ] **Prueba intermitente `dos_conexiones_migran_una_base_vacia_sin_reaplicar_pasos`
+  (2026-12-09).** En `tests/migraciones.rs`, cada hilo reintenta 20 veces cada 50 ms
+  (1 s en total) mientras el otro migra; con la máquina cargada a veces no alcanza y
+  falla. Sola pasa siempre. Darle más margen (o `busy_timeout`) para que no tumbe la CI.
 - [x] **Activación de dispositivo con verificación por correo.** (Descartado
   2026-09-30: lo reemplaza el código de vinculación de un solo uso que emite el
   panel, ver `docs/features-futuras/propuesta-registro-dispositivos.md`.)

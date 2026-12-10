@@ -1,6 +1,6 @@
 [package]
 name = "control-acceso-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Interfaz gráfica de escritorio para Lattis Offline"
 authors = ["Daniel Quintana — DQM27"]
 license = "MIT"

@@ -72,6 +72,40 @@ fn password_incorrecto_y_cedula_inexistente_no_revelan_diferencias() {
     ));
 }
 
+/// Una cédula inexistente ya no se rechaza al instante: corre Argon2 contra
+/// un hash de relleno, para que la demora no delate qué cédulas tienen
+/// cuenta. Cota holgada (un cuarto) para que la prueba no dependa de la
+/// carga de la máquina: antes del arreglo la cédula inexistente tardaba
+/// microsegundos contra decenas o cientos de milisegundos de Argon2.
+#[test]
+fn una_cedula_inexistente_tarda_lo_que_una_verificacion_real() {
+    use std::time::{Duration, Instant};
+
+    let connection = base();
+    guardar(&connection, true, generar_hash("password1").unwrap());
+    let repository = SqliteUsuarioRepository::new(&connection);
+    let servicio = AutenticacionService::new(&repository);
+    // Calienta el hash de relleno, que se calcula una sola vez por proceso.
+    let _ = servicio.autenticar("9999", "x");
+
+    let medir = |cedula: &str| -> Duration {
+        (0..3)
+            .map(|_| {
+                let inicio = Instant::now();
+                let _ = servicio.autenticar(cedula, "incorrecta");
+                inicio.elapsed()
+            })
+            .min()
+            .unwrap()
+    };
+    let existente = medir("1001");
+    let inexistente = medir("9999");
+    assert!(
+        inexistente * 4 >= existente,
+        "cédula inexistente {inexistente:?} contra existente {existente:?}"
+    );
+}
+
 #[test]
 fn usuario_inactivo_es_rechazado() {
     let connection = base();
